@@ -1,0 +1,19 @@
+[package]
+name = "bluesend"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+ratatui = "0.30.2"
+textwrap = "0.16.4"
+tokio = { version = "1.54.2", features = ["rt", "sync", "time", "macros"] }
+unicode-width = "0.2.3"
+webbluetooth = "0.0.6"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
