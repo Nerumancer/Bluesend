@@ -126,10 +126,12 @@ two devices find each other.
 | `/help` | list commands and keys |
 | `/quit` or `Ctrl+C` | quit |
 | `PgUp` / `PgDn` | scroll the chat |
-| `Backspace`, `Delete`, `Left`, `Right`, `Home`, `End`, `Esc` | edit the input line |
+| `Backspace`, `Delete`, `Left`, `Right`, `Home`, `End` | edit the input line |
+| `Esc` | clear the input line |
 
 If you press `Enter` while no peer is linked, the text stays in the input line
-and a note says it was not sent. Press `Enter` again once a peer connects.
+and a note says it was not sent. Press `Esc` to clear the line, or press
+`Enter` again once a peer connects.
 
 ## How the link works
 - **GATT service** `b1e5e4d2-7c3a-4f6b-9d21-5a8c3e0f4b10`
