@@ -26,7 +26,7 @@ impl Identity {
         format!("{:08x}", (self.id & 0xffff_ffff) as u32)
     }
 
-    /// Name put in the BLE advertisement, e.g. `bs-1a2b3c4d5e6f7788`.
+    /// Name put in the BLE advertisement, e.g. `nw-1a2b3c4d5e6f7788`.
     pub fn adv_name(&self) -> String {
         format!("{ADV_PREFIX}{:016x}", self.id)
     }
@@ -73,7 +73,7 @@ pub fn should_initiate(my_id: u64, peer_id: u64) -> bool {
 }
 
 /// Whether this device should open a connection to a peer seen in a scan.
-/// In scan-only mode (this device could not advertise) any Bluesend peer is
+/// In scan-only mode (this device could not advertise) any Nullwave peer is
 /// fine: the other device can only be waiting on its GATT server.
 pub fn should_connect(my_id: u64, peer_id: u64, scan_only: bool) -> bool {
     scan_only || should_initiate(my_id, peer_id)
@@ -89,7 +89,7 @@ mod tests {
         let name = format!("{ADV_PREFIX}{id:016x}");
         assert_eq!(parse_adv_name(&name), Some(id));
         assert_eq!(parse_adv_name("OtherDevice"), None);
-        assert_eq!(parse_adv_name("bs-xyz"), None);
+        assert_eq!(parse_adv_name("nw-xyz"), None);
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Read-only environment check for Linux/Fedora: `bluesend --check`.
+//! Read-only environment check for Linux/Fedora: `nullwave --check`.
 //!
 //! It reads a few files under /proc and /sys and asks BlueZ over the system
 //! D-Bus whether a radio is usable. It never writes files, loads kernel
@@ -49,13 +49,13 @@ enum RadioState {
 /// Run the check and return the process exit code: 0 when the radio is ready.
 pub fn run() -> i32 {
     let (report, code) = build_report();
-    // Write in one go and ignore a closed pipe (`bluesend --check | head`).
+    // Write in one go and ignore a closed pipe (`nullwave --check | head`).
     let mut stdout = std::io::stdout().lock();
     match stdout.write_all(report.as_bytes()) {
         Ok(()) => code,
         Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => code,
         Err(e) => {
-            eprintln!("bluesend: cannot write report: {e}");
+            eprintln!("nullwave: cannot write report: {e}");
             1
         }
     }
@@ -65,7 +65,7 @@ fn build_report() -> (String, i32) {
     let mut out = String::new();
     say!(
         out,
-        "bluesend {} — environment check (read-only; nothing is changed)\n",
+        "nullwave {} — environment check (read-only; nothing is changed)\n",
         env!("CARGO_PKG_VERSION")
     );
 
@@ -98,7 +98,7 @@ fn build_report() -> (String, i32) {
     if adapters.is_empty() {
         say!(out, "  Adapters:     none found in {BLUETOOTH_DIR}");
         hints.push(
-            "No Bluetooth adapter found. Bluesend needs a Bluetooth Low Energy adapter.".into(),
+            "No Bluetooth adapter found. Nullwave needs a Bluetooth Low Energy adapter.".into(),
         );
     } else {
         say!(out, "  Adapters:     {}", adapters.join(", "));
@@ -153,7 +153,7 @@ fn build_report() -> (String, i32) {
                 .into(),
         ),
         RadioState::Refused => hints.push(
-            "BlueZ refused access or did not answer. Run bluesend as your normal user and check `systemctl status bluetooth` (read-only). On systems with an old or custom D-Bus policy, see the Fedora notes in README."
+            "BlueZ refused access or did not answer. Run nullwave as your normal user and check `systemctl status bluetooth` (read-only). On systems with an old or custom D-Bus policy, see the Fedora notes in README."
                 .into(),
         ),
         RadioState::NotReachable => hints.push(
@@ -161,7 +161,7 @@ fn build_report() -> (String, i32) {
                 .into(),
         ),
         RadioState::Resetting => hints
-            .push("Bluetooth is resetting. Wait a few seconds and run `bluesend --check` again.".into()),
+            .push("Bluetooth is resetting. Wait a few seconds and run `nullwave --check` again.".into()),
         RadioState::Unknown => hints.push(
             "BlueZ reported an unknown adapter state. Check `systemctl status bluetooth` (read-only)."
                 .into(),
@@ -176,7 +176,7 @@ fn build_report() -> (String, i32) {
     }
 
     say!(out);
-    say!(out, "What Bluesend does not touch");
+    say!(out, "What Nullwave does not touch");
     say!(out, "  - no system-wide install, no background service, no root needed");
     say!(out, "  - no kernel modules, no driver options, no udev rules, no /etc edits");
     say!(out, "  - no pairing or bonding requests, no firewall changes");
@@ -187,7 +187,7 @@ fn build_report() -> (String, i32) {
     if hints.is_empty() {
         say!(
             out,
-            "Result: OK — Bluetooth looks ready. Start `bluesend` on both devices."
+            "Result: OK — Bluetooth looks ready. Start `nullwave` on both devices."
         );
         (out, 0)
     } else {
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn reads_rfkill_switches_from_a_directory() {
-        let base = std::env::temp_dir().join(format!("bluesend-rfkill-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("nullwave-rfkill-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("rfkill0")).unwrap();
         fs::write(base.join("rfkill0/type"), "bluetooth\n").unwrap();

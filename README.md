@@ -23,16 +23,16 @@ Linux systems with BlueZ work too.
   test, a 1.97 MB, 1184×880 photo became a 3.1 KB, 112×83 JPEG. The receiving
   terminal draws it inline with coloured half-block characters, so it works in
   any modern terminal.
-- **Terminal look.** Dark screen, green prompt, `user@bluesend ~$` input line,
+- **Terminal look.** Dark screen, green prompt, `user@nullwave ~$` input line,
   amber system notes, cyan peer name, status bar, scrollback.
-- **No image generation.** Bluesend only sends the file you point `/img` at. It
+- **No image generation.** Nullwave only sends the file you point `/img` at. It
   never creates, downloads or edits pictures.
 
 ## Install on Fedora (one command)
 Open a terminal and run one line:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Nerumancer/Bluesend/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Nerumancer/Nullwave/main/install.sh | sh
 ```
 
 If you already have this folder, run the script in it instead:
@@ -42,30 +42,49 @@ If you already have this folder, run the script in it instead:
 ```
 
 The installer runs as your normal user and:
-- uses Rust 1.94 or newer, or sets up Rust with rustup in `~/.cargo` and
-  `~/.rustup` when needed;
-- installs the `gcc` package with `sudo dnf install -y gcc` only if the `cc`
-  linker command is missing (`sudo` may ask for your password);
-- builds the release binary from the versions pinned in `Cargo.lock`;
-- installs it as `~/.local/bin/bluesend`;
+- downloads the ready-made Nullwave binary for x86_64 Linux (about 1.5 MB);
+- checks its SHA-256 before installing;
+- installs it as `~/.local/bin/nullwave`;
 - adds `~/.local/bin` to PATH in your shell config (bash, zsh, fish; it
   respects `ZDOTDIR` and `XDG_CONFIG_HOME`);
-- runs `bluesend --check` and prints any Bluetooth steps that still need you.
+- runs `nullwave --check` and prints any Bluetooth steps that still need you.
 
-Apart from the optional gcc package and its dependencies, it changes nothing on
-the system: no Bluetooth settings, drivers, kernel modules, udev rules,
-services or `/etc/bluetooth` edits. For the curl command, run it again to
-update; for a local checkout, run `git pull` first, then `./install.sh`. To
-remove Bluesend, delete `~/.local/bin/bluesend` and remove the lines marked
-"Added by the Bluesend installer" from your shell config.
+It downloads and installs about **1.5 MB** in total. It does not need Rust,
+Cargo, rustup, gcc, `sudo`, or any other package. It changes nothing on the
+system: no Bluetooth settings, drivers, kernel modules, udev rules, services
+or `/etc/bluetooth` edits. For the curl command, run it again to update; for a
+local checkout, run `git pull` first, then `./install.sh`. To remove Nullwave,
+delete `~/.local/bin/nullwave` and remove the lines marked "Added by the
+Nullwave installer" from your shell config.
 
-Open a new terminal after the install, then run `bluesend` on both devices. If
+Open a new terminal after the install, then run `nullwave` on both devices. If
 the check says Bluetooth is off, turn it on in GNOME Settings or the DMS quick
 panel.
 
-### Manual build (if you prefer)
-Fedora ships BlueZ (the Bluetooth service) already. A manual build needs
-rustc 1.94 or newer and a C linker (`cc`):
+The prebuilt binary is for x86_64 Linux (Fedora 40 or newer; built against
+glibc 2.39). On another CPU type or OS, build from source below.
+
+### Other CPU types and OSes (build from source)
+The full source code is always in this repository:
+https://github.com/Nerumancer/Nullwave. The normal installer above does not
+download the repo and does not install Rust. Use this section only when the
+prebuilt x86_64 Linux binary cannot run on your machine.
+
+**Linux with another CPU type** (aarch64, riscv64, loongarch64, ...): the
+installer can build and install Nullwave from source:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Nerumancer/Nullwave/main/install.sh | sh -s -- --from-source
+```
+
+In a checkout, run `./install.sh --from-source` instead. It needs `rustc` 1.94
+or newer, Cargo and a C linker (`cc`). Install Rust first if `cargo --version`
+fails (step 1 below). The script stops with a clear message when Cargo is
+missing; it never installs Rust for you. A source build downloads about 20 MB
+of Cargo crates that use around 130 MB on disk. The normal prebuilt install
+stays at about 1.5 MB.
+
+**Fedora or another Linux, built by hand:**
 
 ```sh
 # 1. Rust. The radio crate needs rustc 1.94 or newer.
@@ -76,51 +95,77 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 # 2. A linker, only if `cc --version` fails:
 sudo dnf install gcc
 
-# 3. Build
-cargo build --release
+# 3. Get the source and build
+git clone https://github.com/Nerumancer/Nullwave.git
+cd Nullwave
+cargo build --release --locked
 
 # 4. Check your machine (read-only, changes nothing)
-./target/release/bluesend --check
+./target/release/nullwave --check
 
 # 5. Run the app on both devices
-./target/release/bluesend
+./target/release/nullwave
 ```
 
-On immutable Fedora variants (Silverblue, Kinoite and derivatives), run the
-installer or a manual build inside a Toolbox or Distrobox container instead of
-layering packages on the host.
+To install the built binary, copy it to your PATH:
+`install -m 0755 target/release/nullwave ~/.local/bin/nullwave`.
+
+On immutable Fedora variants (Silverblue, Kinoite and derivatives), the
+one-command installer works as-is because it only writes to your home folder.
+For a source build, use a Toolbox or Distrobox container instead of layering
+packages on the host.
+
+**Windows 10 (1709) or newer:** install [Rust](https://rustup.rs) 1.94+ with
+Cargo and a C linker (Visual Studio Build Tools with the "Desktop development
+with C++" workload), then build the same source in PowerShell:
+
+```powershell
+git clone https://github.com/Nerumancer/Nullwave.git
+cd Nullwave
+cargo build --release --locked
+.\target\release\nullwave.exe --check
+.\target\release\nullwave.exe
+```
+
+The Bluetooth library has a Windows backend, but this project has not tested
+Windows yet. `--check` checks Linux/BlueZ details only.
+
+**macOS:** the source is here, but this app does not ship a macOS app bundle
+or `Info.plist` yet. macOS needs `NSBluetoothAlwaysUsageDescription` in
+`Info.plist` before it asks for Bluetooth permission, so `cargo build` alone
+is not enough to run it there today.
 
 ### Check before you run
-`bluesend --check` reads `/etc/os-release`, the kernel version, the desktop and
+`nullwave --check` reads `/etc/os-release`, the kernel version, the desktop and
 terminal variables, `/sys/class/bluetooth`, `/sys/class/rfkill` and asks BlueZ
 over the system D-Bus one question: is a powered adapter there? It prints hints
 and exits with status 1 if something needs attention. It writes no files.
 
 ### GNOME and Niri + DMS
-- **GNOME**: turn Bluetooth on in Settings → Bluetooth. Run `bluesend` in
+- **GNOME**: turn Bluetooth on in Settings → Bluetooth. Run `nullwave` in
   Ptyxis, GNOME Console, gnome-terminal, or any other terminal. They all show
   true-colour half blocks.
-- **Niri + DMS**: turn Bluetooth on in the DMS quick panel. Run `bluesend` in
-  your terminal (foot, kitty, alacritty, ghostty, wezterm, ...). Bluesend runs
+- **Niri + DMS**: turn Bluetooth on in the DMS quick panel. Run `nullwave` in
+  your terminal (foot, kitty, alacritty, ghostty, wezterm, ...). Nullwave runs
   inside the terminal; it does not use the compositor or the shell.
-- **Colour**: images need a terminal with 24-bit colour. `bluesend --check`
+- **Colour**: images need a terminal with 24-bit colour. `nullwave --check`
   prints whether your terminal advertises it (`COLORTERM=truecolor` is the
   usual sign).
 
 ## Does it touch my system?
-Bluesend itself runs as your normal user and changes no Bluetooth or system
+Nullwave itself runs as your normal user and changes no Bluetooth or system
 settings:
 
-- **No system-wide install, no background service, no root to run it.**
-  Bluesend is one binary. The installer copies it to `~/.local/bin/bluesend`
-  and adds a marked PATH block to your own shell config. Run it from the build
-  folder or copy the binary anywhere else if you prefer. Delete the file to
-  remove it.
-- **The installer asks for sudo only to install gcc.** Rust and rustup stay in
-  your home folder. If `cc` is missing, the installer runs
-  `sudo dnf install -y gcc`, which adds the C compiler and the packages it
-  needs. It does not upgrade drivers or change Bluetooth settings.
-- **Bluesend makes no kernel or driver changes.** It loads no kernel modules,
+- **No system-wide install, no background service, no root needed.** Nullwave
+  is one binary. The installer downloads it into `~/.local/bin/nullwave` and
+  adds a marked PATH block to your own shell config. Delete the file to remove
+  the app.
+- **The normal installer needs no root and installs no packages.** It does not
+  run `dnf`, `rustup`, or `cargo`. It downloads one 1.5 MB binary and checks
+  its SHA-256 before installing. The optional `--from-source` mode needs an
+  existing Rust 1.94+ toolchain and builds with Cargo in its normal cache and
+  build folder.
+- **Nullwave makes no kernel or driver changes.** It loads no kernel modules,
   sets no module options, installs no udev rules, and does not edit
   `/etc/bluetooth/main.conf` or any other system file.
 - **No pairing or bonding.** It never asks BlueZ to pair with a device.
@@ -128,15 +173,15 @@ settings:
   `bluetoothctl`, GNOME Settings and DMS. Current BlueZ (5.88 on Fedora 45)
   lets any local user talk to `org.bluez` by default, so no group change is
   needed. It opens no raw HCI socket and needs no `CAP_NET_RAW`.
-- **Clean exit.** When `bluesend` quits or is killed, closing the D-Bus
+- **Clean exit.** When `nullwave` quits or is killed, closing the D-Bus
   connection makes BlueZ remove its advertisement and GATT service.
 - **Fallback instead of failing.** If BlueZ refuses the advertising or GATT
-  server role, Bluesend says so in the status line and switches to scan-only
+  server role, Nullwave says so in the status line and switches to scan-only
   mode. It still connects to the other device, which advertises normally.
 
 ### Fedora notes
 - **Bluetooth is off or blocked**: turn it on in GNOME Settings or the DMS
-  quick panel. If `bluesend --check` shows a soft block, `rfkill unblock
+  quick panel. If `nullwave --check` shows a soft block, `rfkill unblock
   bluetooth` fixes it until the next toggle. Both commands only change the
   radio switch, nothing else.
 - **Old BlueZ with kernel 7.0**: Fedora 44 briefly broke BLE advertising for
@@ -146,7 +191,7 @@ settings:
   run `sudo dnf upgrade bluez` (or use the scan-only fallback with an updated
   peer on the other side).
 - **Other Bluetooth devices** (keyboards, mice, headphones) are untouched.
-  Bluesend does not change adapter settings, power state, or device bonds.
+  Nullwave does not change adapter settings, power state, or device bonds.
 - **If `--check` says BlueZ refused access** while `bluetoothd` is running, your
   system has an old or custom D-Bus policy. The traditional fix is optional and
   changes your user's groups: `sudo usermod -aG bluetooth $USER`, then log out
@@ -156,10 +201,10 @@ settings:
 After the installer, open a new terminal and run this on both devices:
 
 ```sh
-bluesend
+nullwave
 ```
 
-If you built it by hand, run `./target/release/bluesend` instead.
+If you built it by hand, run `./target/release/nullwave` instead.
 
 Wait a few seconds. The status line changes to `● linked to <name>` when the
 two devices find each other.
@@ -183,7 +228,7 @@ and a note says it was not sent. Press `Esc` to clear the line, or press
 - **GATT service** `b1e5e4d2-7c3a-4f6b-9d21-5a8c3e0f4b10`
   - RX characteristic (`...b11`, write): connecting side -> accepting side.
   - TX characteristic (`...b12`, notify): accepting side -> connecting side.
-- **Advertisement name** `bs-<16 hex digits>`: the prefix identifies Bluesend
+- **Advertisement name** `nw-<16 hex digits>`: the prefix identifies Nullwave
   and the digits are the node id used for the tie-break.
 - **Handshake.** After the link is set up, both sides send a `Hello` with their
   user name and the ATT packet size they can handle. The connecting side's
@@ -197,7 +242,7 @@ and a note says it was not sent. Press `Esc` to clear the line, or press
 - **Reconnect.** If the link drops, both sides show a system note and go back
   to advertising and scanning automatically.
 - **Scan-only fallback.** If this device cannot advertise (or cannot publish
-  its GATT service), it scans and connects to any Bluesend peer it hears. The
+  its GATT service), it scans and connects to any Nullwave peer it hears. The
   other device advertises and accepts as usual.
 
 ## Images in the terminal
@@ -209,11 +254,18 @@ source file stays on the sending device.
 
 ## Platform notes
 - **Fedora / Linux**: BlueZ with `bluetoothd` running and a working system
-  D-Bus. No extra libraries are needed to build or run (the radio crate is
-  pure Rust).
-- **Windows and macOS**: the radio crate has backends for both, but Fedora is
-  the supported target now. macOS needs an app bundle with
-  `NSBluetoothAlwaysUsageDescription` in `Info.plist`.
+  D-Bus. The prebuilt binary is for x86_64 Linux (Fedora 40 or newer); other
+  CPU types can use `./install.sh --from-source` or build by hand. No extra
+  libraries are needed to run it (the radio crate is pure Rust).
+- **Windows and macOS**: the full source is in this repository and the radio
+  crate has backends for both, but Fedora is the supported target now and
+  neither OS is tested. Windows: build with Cargo and a C linker (steps
+  above). macOS: needs an app bundle with
+  `NSBluetoothAlwaysUsageDescription` in `Info.plist`; `cargo build` alone is
+  not enough yet.
+- **Source on other platforms**: the source compiles for aarch64 Linux,
+  aarch64 macOS and x86_64 Windows (compile check only; runtime testing is on
+  Fedora Linux).
 
 ## Limits
 - **Not yet tested on real Bluetooth radios.** The cloud machine used for this
@@ -223,26 +275,39 @@ source file stays on the sending device.
 - BLE is for small, chat-sized data. A few KB image is fine; large files are
   not. Link speed depends on the two adapters (typically tens of KB/s).
 - **No end-to-end encryption yet.** There are no accounts and no server, but
-  messages are not encrypted by Bluesend. Link encryption depends on the
+  messages are not encrypted by Nullwave. Link encryption depends on the
   operating system's Bluetooth security. Do not send secrets.
 
 ## Project layout
 ```
-install.sh       one-command installer: setup, build, install, PATH, check
-src/main.rs      entry point, CLI flags, terminal check, wires UI and radio
-src/app.rs       terminal UI, input, commands, chat rendering
-src/ble.rs       Bluetooth LE: advertise, scan, connect, GATT server/client
-src/proto.rs     packet format, fragmentation, reassembly, UUIDs
-src/image.rs     shrink + JPEG encode, decode, half-block rendering
-src/identity.rs  device user name, node id, advertisement name, tie-break
-src/link.rs      events and commands between the UI and the radio worker
-src/doctor.rs    read-only `--check` for Fedora/Linux
+install.sh                        installer: prebuilt binary (1.5 MB) or --from-source, PATH, check
+dist/nullwave-0.1.0-linux-x86_64  prebuilt x86_64 Linux binary (about 1.5 MB)
+src/main.rs                       entry point, CLI flags, terminal check, wires UI and radio
+src/app.rs                        terminal UI, input, commands, chat rendering
+src/ble.rs                        Bluetooth LE: advertise, scan, connect, GATT server/client
+src/proto.rs                      packet format, fragmentation, reassembly, UUIDs
+src/image.rs                      shrink + JPEG encode, decode, half-block rendering
+src/identity.rs                   device user name, node id, advertisement name, tie-break
+src/link.rs                       events and commands between the UI and the radio worker
+src/doctor.rs                     read-only `--check` for Fedora/Linux
 ```
 
 ## Development
 ```sh
-cargo test            # protocol, image compression, identity, doctor, UI rendering
-                      # (also tries real images from /home/defucker/Pictures/Memes when present)
-cargo build --release # small stripped binary
-./target/release/bluesend --check
+cargo test                # protocol, image compression, identity, doctor, UI rendering
+                          # (also tries real images from /home/defucker/Pictures/Memes when present)
+cargo build --release --locked
+
+# Refresh the prebuilt binary used by install.sh. Build it against glibc 2.39
+# (for example in an Ubuntu 24.04 container) to keep the Fedora 40+ baseline.
+cp target/release/nullwave dist/nullwave-0.1.0-linux-x86_64
+sha256sum dist/nullwave-0.1.0-linux-x86_64  # put this hash in install.sh BINARY_SHA256
+
+# Check that the hash in install.sh matches the binary:
+grep -q "^BINARY_SHA256=\"$(sha256sum dist/nullwave-0.1.0-linux-x86_64 | cut -d' ' -f1)\"$" install.sh
+
+# On a version bump, rename the file to dist/nullwave-<version>-linux-x86_64
+# and update BINARY_NAME (and BINARY_SHA256) in install.sh.
+
+./target/release/nullwave --check
 ```

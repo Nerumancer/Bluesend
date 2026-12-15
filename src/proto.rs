@@ -1,4 +1,4 @@
-//! Wire protocol for Bluesend.
+//! Wire protocol for Nullwave.
 //!
 //! Every BLE characteristic value carries one small packet:
 //!
@@ -13,15 +13,15 @@
 //! `msg_id`. The receiver joins them in order. A BLE notification or write is
 //! never larger than the negotiated ATT payload.
 
-/// Custom 128-bit identifiers for the Bluesend GATT service.
+/// Custom 128-bit identifiers for the Nullwave GATT service.
 pub const SERVICE_UUID: &str = "b1e5e4d2-7c3a-4f6b-9d21-5a8c3e0f4b10";
 /// Written by the connecting side (central -> peripheral).
 pub const RX_UUID: &str = "b1e5e4d2-7c3a-4f6b-9d21-5a8c3e0f4b11";
 /// Notified by the advertising side (peripheral -> central).
 pub const TX_UUID: &str = "b1e5e4d2-7c3a-4f6b-9d21-5a8c3e0f4b12";
 
-/// `bs-` + 16 hex digits in the BLE advertisement name.
-pub const ADV_PREFIX: &str = "bs-";
+/// `nw-` + 16 hex digits in the BLE advertisement name.
+pub const ADV_PREFIX: &str = "nw-";
 pub const ADV_ID_HEX: usize = 16;
 
 pub const HEADER_LEN: usize = 6;
