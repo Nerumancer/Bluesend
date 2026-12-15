@@ -1,4 +1,4 @@
-//! Bluesend — a tiny terminal messenger that links two devices over Bluetooth Low Energy.
+//! Nullwave — a tiny terminal messenger that links two devices over Bluetooth Low Energy.
 
 mod app;
 mod ble;
@@ -13,13 +13,13 @@ use std::io::{IsTerminal, Write};
 use tokio::sync::mpsc;
 
 const HELP: &str = "\
-bluesend — a tiny terminal messenger over Bluetooth Low Energy
+nullwave — a tiny terminal messenger over Bluetooth Low Energy
 
 USAGE:
-  bluesend            find the other device and start chatting
-  bluesend --check    read-only check of Bluetooth, adapter and terminal colour
-  bluesend --help     show this help
-  bluesend --version  print the version
+  nullwave            find the other device and start chatting
+  nullwave --check    read-only check of Bluetooth, adapter and terminal colour
+  nullwave --help     show this help
+  nullwave --version  print the version
 
 Run it on both Linux devices. No account, no server, no root.
 Primary target: Fedora Linux (GNOME, or Niri with DMS); other Linux systems with BlueZ work too.";
@@ -31,23 +31,23 @@ fn main() {
         return;
     };
     if args.next().is_some() {
-        eprintln!("bluesend: too many arguments\n");
+        eprintln!("nullwave: too many arguments\n");
         eprintln!("{HELP}");
         std::process::exit(2);
     }
     match first.as_str() {
         "--help" | "-h" => print_stdout(&format!("{HELP}\n")),
-        "--version" | "-V" => print_stdout(concat!("bluesend ", env!("CARGO_PKG_VERSION"), "\n")),
+        "--version" | "-V" => print_stdout(concat!("nullwave ", env!("CARGO_PKG_VERSION"), "\n")),
         "--check" | "doctor" => std::process::exit(doctor::run()),
         other => {
-            eprintln!("bluesend: unknown option `{other}`\n");
+            eprintln!("nullwave: unknown option `{other}`\n");
             eprintln!("{HELP}");
             std::process::exit(2);
         }
     }
 }
 
-/// Print to stdout and ignore a closed pipe, so `bluesend --help | head` is clean.
+/// Print to stdout and ignore a closed pipe, so `nullwave --help | head` is clean.
 fn print_stdout(text: &str) {
     let mut stdout = std::io::stdout().lock();
     let _ = stdout.write_all(text.as_bytes());
@@ -55,7 +55,7 @@ fn print_stdout(text: &str) {
 
 fn run_app() {
     if !std::io::stdout().is_terminal() || !std::io::stdin().is_terminal() {
-        eprintln!("bluesend is a terminal app. Run it in a terminal, or use `bluesend --check`.");
+        eprintln!("nullwave is a terminal app. Run it in a terminal, or use `nullwave --check`.");
         std::process::exit(2);
     }
 
@@ -70,7 +70,7 @@ fn run_app() {
     ratatui::restore();
 
     if let Err(e) = result {
-        eprintln!("bluesend: {e}");
+        eprintln!("nullwave: {e}");
         std::process::exit(1);
     }
 }

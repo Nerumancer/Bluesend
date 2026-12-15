@@ -31,7 +31,7 @@ const HELP_LINES: [&str; 12] = [
     "  /img <path>   compress and send a PNG or JPEG image",
     "  /clear        clear the chat",
     "  /help         show this help",
-    "  /quit         quit bluesend",
+    "  /quit         quit nullwave",
     "keys",
     "  Enter send · Esc clear line · PgUp/PgDn scroll · Ctrl+C quit",
     "notes",
@@ -134,7 +134,7 @@ impl App {
             should_quit: false,
         };
         app.items.push(ChatItem::system(
-            "bluesend 0.1 — a tiny terminal radio messenger",
+            "nullwave 0.1 — a tiny terminal radio messenger",
         ));
         app.items.push(ChatItem::system(format!(
             "this device: {} · node {}",
@@ -423,7 +423,7 @@ impl App {
         let padding = usize::from(area.width).saturating_sub(left_width + right_width);
         let line = Line::from(vec![
             Span::styled(
-                " BLUESEND ",
+                " NULLWAVE ",
                 Style::default()
                     .fg(BG)
                     .bg(GREEN)
@@ -607,7 +607,7 @@ impl App {
         if area.width == 0 {
             return;
         }
-        let prompt = format!(" {}@bluesend ~$ ", self.identity.username);
+        let prompt = format!(" {}@nullwave ~$ ", self.identity.username);
         let prompt_width = prompt.width();
         let prompt_style = Style::default().fg(GREEN).add_modifier(Modifier::BOLD);
         let input_style = Style::default().fg(BRIGHT);
@@ -750,9 +750,9 @@ mod tests {
     fn draws_the_welcome_screen() {
         let mut app = test_app();
         let screen = render(&mut app, 90, 24);
-        assert!(screen.contains("BLUESEND"));
+        assert!(screen.contains("NULLWAVE"));
         assert!(screen.contains("you@tester"));
-        assert!(screen.contains("tester@bluesend ~$"));
+        assert!(screen.contains("tester@nullwave ~$"));
         assert!(screen.contains("bluetooth") || screen.contains("Bluetooth"));
     }
 

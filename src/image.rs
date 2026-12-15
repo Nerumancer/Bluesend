@@ -184,7 +184,7 @@ mod tests {
             *pixel = Rgb([r, g, b]);
         }
         let path = std::env::temp_dir().join(format!(
-            "bluesend-test-{}-{}.png",
+            "nullwave-test-{}-{}.png",
             std::process::id(),
             width
         ));
@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn rejects_missing_files_and_garbage() {
         assert!(prepare(Path::new("/definitely/not/here.png")).is_err());
-        let path = std::env::temp_dir().join(format!("bluesend-garbage-{}.png", std::process::id()));
+        let path = std::env::temp_dir().join(format!("nullwave-garbage-{}.png", std::process::id()));
         fs::write(&path, b"not an image").unwrap();
         assert!(prepare(&path).is_err());
         let _ = fs::remove_file(&path);

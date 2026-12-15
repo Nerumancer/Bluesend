@@ -96,7 +96,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "bluesend"
+name = "nullwave"
 version = "0.1.0"
 dependencies = [
  "image",

@@ -1,39 +1,39 @@
 #!/bin/sh
-# Bluesend one-command installer for Fedora/Linux.
+# Nullwave one-command installer for Fedora/Linux.
 #
 # In a checkout:
 #   ./install.sh
 # From GitHub:
-#   curl -fsSL https://raw.githubusercontent.com/Nerumancer/Bluesend/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Nerumancer/Nullwave/main/install.sh | sh
 #
 # What it does:
 #   1. Uses the checkout this script is in, or downloads the source archive.
 #   2. Sets up Rust 1.94+ with rustup in ~/.cargo and ~/.rustup if needed.
 #   3. Installs gcc with dnf only if the C linker command `cc` is missing.
 #   4. Builds the release binary from Cargo.lock.
-#   5. Installs it as ~/.local/bin/bluesend.
+#   5. Installs it as ~/.local/bin/nullwave.
 #   6. Adds ~/.local/bin to PATH in your shell config if needed.
-#   7. Runs `bluesend --check` (read-only) and prints next steps.
+#   7. Runs `nullwave --check` (read-only) and prints next steps.
 #
 # It does not change Bluetooth settings, drivers, kernel modules, udev rules
 # or services. The only optional system package is gcc (for linking).
 #
 # Overrides (mainly for forks and tests):
-#   BLUESEND_ARCHIVE_URL  source tarball URL (default: GitHub main)
-#   BLUESEND_BIN_DIR      install folder (default: ~/.local/bin)
+#   NULLWAVE_ARCHIVE_URL  source tarball URL (default: GitHub main)
+#   NULLWAVE_BIN_DIR      install folder (default: ~/.local/bin)
 
 set -eu
 
 MIN_RUST="1.94"
-ARCHIVE_URL="${BLUESEND_ARCHIVE_URL:-https://github.com/Nerumancer/Bluesend/archive/refs/heads/main.tar.gz}"
+ARCHIVE_URL="${NULLWAVE_ARCHIVE_URL:-https://github.com/Nerumancer/Nullwave/archive/refs/heads/main.tar.gz}"
 HOME_DIR="${HOME:?HOME is not set}"
 DEFAULT_BIN_DIR="$HOME_DIR/.local/bin"
-BIN_DIR="${BLUESEND_BIN_DIR:-$DEFAULT_BIN_DIR}"
+BIN_DIR="${NULLWAVE_BIN_DIR:-$DEFAULT_BIN_DIR}"
 TMP_DIR=""
 
 info() { printf '==> %s\n' "$*"; }
-warn() { printf 'bluesend installer: warning: %s\n' "$*" >&2; }
-die() { printf 'bluesend installer: error: %s\n' "$*" >&2; exit 1; }
+warn() { printf 'nullwave installer: warning: %s\n' "$*" >&2; }
+die() { printf 'nullwave installer: error: %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 cleanup() {
@@ -57,10 +57,10 @@ download() {
 }
 
 if [ "$(uname -s 2>/dev/null || true)" != "Linux" ]; then
-    die "Bluesend runs on Linux (Fedora first). This system is not Linux."
+    die "Nullwave runs on Linux (Fedora first). This system is not Linux."
 fi
 
-TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/bluesend-install.XXXXXX") || die "could not create a temporary folder"
+TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nullwave-install.XXXXXX") || die "could not create a temporary folder"
 
 # Find the source: a local checkout first, otherwise the GitHub archive.
 SCRIPT_DIR=""
@@ -71,16 +71,16 @@ fi
 SRC_DIR=""
 LOCAL_DIR=""
 if [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/Cargo.toml" ] && [ -d "$SCRIPT_DIR/src" ] \
-    && grep -q '^name = "bluesend"' "$SCRIPT_DIR/Cargo.toml" 2>/dev/null; then
+    && grep -q '^name = "nullwave"' "$SCRIPT_DIR/Cargo.toml" 2>/dev/null; then
     LOCAL_DIR="$SCRIPT_DIR"
 fi
 
 if [ -n "$LOCAL_DIR" ]; then
     SRC_DIR="$LOCAL_DIR"
-    info "Using the local Bluesend checkout: $SRC_DIR"
+    info "Using the local Nullwave checkout: $SRC_DIR"
 else
     have tar || die "tar is needed to unpack the source archive."
-    info "Downloading Bluesend source..."
+    info "Downloading Nullwave source..."
     download "$ARCHIVE_URL" "$TMP_DIR/source.tar.gz" || die "could not download the source ($ARCHIVE_URL)"
     mkdir -p "$TMP_DIR/source"
     tar -xzf "$TMP_DIR/source.tar.gz" -C "$TMP_DIR/source" || die "could not unpack the downloaded source"
@@ -90,8 +90,8 @@ else
             break
         fi
     done
-    [ -n "$SRC_DIR" ] || die "the downloaded archive does not contain the Bluesend source"
-    info "Downloaded the Bluesend source."
+    [ -n "$SRC_DIR" ] || die "the downloaded archive does not contain the Nullwave source"
+    info "Downloaded the Nullwave source."
 fi
 
 # Rust 1.94 or newer (needed by the Bluetooth crate).
@@ -170,7 +170,7 @@ if ! have cc; then
     install_linker
 fi
 
-info "Building Bluesend (release, the first build can take a minute)..."
+info "Building Nullwave (release, the first build can take a minute)..."
 if ! (cd "$SRC_DIR" && "$CARGO_BIN" build --release --locked); then
     die "the Cargo build failed (see the messages above)"
 fi
@@ -180,32 +180,32 @@ case "$BUILD_DIR" in
     /*) ;;
     *) BUILD_DIR="$SRC_DIR/$BUILD_DIR" ;;
 esac
-BUILT_BIN="$BUILD_DIR/release/bluesend"
+BUILT_BIN="$BUILD_DIR/release/nullwave"
 [ -x "$BUILT_BIN" ] || die "the build finished, but $BUILT_BIN was not found"
 
 mkdir -p "$BIN_DIR" || die "could not create the install folder $BIN_DIR"
-tmp_install="$BIN_DIR/.bluesend.$$.tmp"
+tmp_install="$BIN_DIR/.nullwave.$$.tmp"
 if ! install -m 0755 "$BUILT_BIN" "$tmp_install"; then
     rm -f "$tmp_install"
     die "could not copy the binary to $BIN_DIR"
 fi
-if ! mv -f "$tmp_install" "$BIN_DIR/bluesend"; then
+if ! mv -f "$tmp_install" "$BIN_DIR/nullwave"; then
     rm -f "$tmp_install"
-    die "could not install $BIN_DIR/bluesend"
+    die "could not install $BIN_DIR/nullwave"
 fi
-INSTALLED_BIN="$BIN_DIR/bluesend"
+INSTALLED_BIN="$BIN_DIR/nullwave"
 info "Installed $INSTALLED_BIN ($("$INSTALLED_BIN" --version))"
 
-# Make `bluesend` available in new terminals.
+# Make `nullwave` available in new terminals.
 POSIX_PATH_BLOCK='
-# Added by the Bluesend installer: put ~/.local/bin on PATH.
+# Added by the Nullwave installer: put ~/.local/bin on PATH.
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) PATH="$HOME/.local/bin:$PATH"; export PATH ;;
 esac
 '
 FISH_PATH_BLOCK='
-# Added by the Bluesend installer: put ~/.local/bin on PATH.
+# Added by the Nullwave installer: put ~/.local/bin on PATH.
 if not contains "$HOME/.local/bin" $PATH
     set -gx PATH "$HOME/.local/bin" $PATH
 end
@@ -246,7 +246,7 @@ esac
 FISH_RC="$CONFIG_HOME/fish/config.fish"
 
 if [ "$BIN_DIR" = "$DEFAULT_BIN_DIR" ]; then
-    RUN_CMD="bluesend"
+    RUN_CMD="nullwave"
     if [ -f "$HOME_DIR/.bashrc" ] || have bash; then
         ensure_path_file "$HOME_DIR/.bashrc" "$POSIX_PATH_BLOCK"
     fi
@@ -282,9 +282,9 @@ CHECK_STATUS=0
 
 printf '\n'
 if [ "$CHECK_STATUS" -eq 0 ]; then
-    info "Bluesend is installed and the check passed."
+    info "Nullwave is installed and the check passed."
 else
-    info "Bluesend is installed, but the check found something to fix (see above)."
+    info "Nullwave is installed, but the check found something to fix (see above)."
 fi
 
 printf '\nNext steps:\n'

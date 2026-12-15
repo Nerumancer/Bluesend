@@ -2,7 +2,7 @@
 //!
 //! Both devices do the same two things at once:
 //!   1. advertise a small GATT service and wait for a connection, and
-//!   2. scan for another Bluesend advertisement.
+//!   2. scan for another Nullwave advertisement.
 //!
 //! Only one side may open the connection, so the device with the larger id
 //! connects and the other one accepts. Once connected, the two directions are
@@ -43,7 +43,7 @@ pub fn spawn(
     events: mpsc::UnboundedSender<LinkEvent>,
 ) {
     let _ = std::thread::Builder::new()
-        .name("bluesend-radio".into())
+        .name("nullwave-radio".into())
         .spawn(move || {
             let runtime = match tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -82,11 +82,11 @@ enum WaitHello {
     Closed(String),
 }
 
-/// Chooses another Bluesend device to connect to.
+/// Chooses another Nullwave device to connect to.
 ///
 /// In normal mode only the device with the larger id connects; the smaller id
 /// stays on its GATT server and accepts. In scan-only mode (this device could
-/// not advertise) it connects to any Bluesend peer it hears.
+/// not advertise) it connects to any Nullwave peer it hears.
 struct PeerChooser {
     my_id: u64,
     scan_only: bool,
@@ -221,7 +221,7 @@ async fn run(
                 Some(problem) => {
                     send_status(&events, format!("{problem} — scanning to connect instead"));
                 }
-                None => send_status(&events, "looking for another Bluesend device..."),
+                None => send_status(&events, "looking for another Nullwave device..."),
             }
 
             let chooser = PeerChooser {
@@ -755,12 +755,12 @@ fn bluez_hint(message: &str) -> String {
         || lower.contains("not permitted")
     {
         return format!(
-            "{message} (BlueZ refused it; check that bluetoothd is running and `bluesend --check` passes)"
+            "{message} (BlueZ refused it; check that bluetoothd is running and `nullwave --check` passes)"
         );
     }
     if lower.contains("advertis") || lower.contains("invalid parameters") {
         return format!(
-            "{message} (advertising was rejected; on Fedora run `bluesend --check` and keep bluez updated)"
+            "{message} (advertising was rejected; on Fedora run `nullwave --check` and keep bluez updated)"
         );
     }
     message.to_string()
