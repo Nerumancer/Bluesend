@@ -1,4 +1,6 @@
 # Bluesend
+An app that allows device 2 device communication via bluetooth so me and my friend can communicate in class even if the school wifi is down.
+
 A tiny terminal messenger that links two devices directly over Bluetooth Low
 Energy. No server, no account, no host/join screen. Both devices do the same
 thing, and either side can send at any time.
