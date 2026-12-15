@@ -28,9 +28,44 @@ Linux systems with BlueZ work too.
 - **No image generation.** Bluesend only sends the file you point `/img` at. It
   never creates, downloads or edits pictures.
 
-## Fedora setup
-Fedora ships BlueZ (the Bluetooth service) already. You need a Rust toolchain
-to build the binary. Nothing else.
+## Install on Fedora (one command)
+Open a terminal and run one line:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Nerumancer/Bluesend/main/install.sh | sh
+```
+
+If you already have this folder, run the script in it instead:
+
+```sh
+./install.sh
+```
+
+The installer runs as your normal user and:
+- uses Rust 1.94 or newer, or sets up Rust with rustup in `~/.cargo` and
+  `~/.rustup` when needed;
+- installs the `gcc` package with `sudo dnf install -y gcc` only if the `cc`
+  linker command is missing (`sudo` may ask for your password);
+- builds the release binary from the versions pinned in `Cargo.lock`;
+- installs it as `~/.local/bin/bluesend`;
+- adds `~/.local/bin` to PATH in your shell config (bash, zsh, fish; it
+  respects `ZDOTDIR` and `XDG_CONFIG_HOME`);
+- runs `bluesend --check` and prints any Bluetooth steps that still need you.
+
+Apart from the optional gcc package and its dependencies, it changes nothing on
+the system: no Bluetooth settings, drivers, kernel modules, udev rules,
+services or `/etc/bluetooth` edits. For the curl command, run it again to
+update; for a local checkout, run `git pull` first, then `./install.sh`. To
+remove Bluesend, delete `~/.local/bin/bluesend` and remove the lines marked
+"Added by the Bluesend installer" from your shell config.
+
+Open a new terminal after the install, then run `bluesend` on both devices. If
+the check says Bluetooth is off, turn it on in GNOME Settings or the DMS quick
+panel.
+
+### Manual build (if you prefer)
+Fedora ships BlueZ (the Bluetooth service) already. A manual build needs
+rustc 1.94 or newer and a C linker (`cc`):
 
 ```sh
 # 1. Rust. The radio crate needs rustc 1.94 or newer.
@@ -51,8 +86,9 @@ cargo build --release
 ./target/release/bluesend
 ```
 
-On immutable Fedora variants (Silverblue, Kinoite and derivatives), build in a
-Toolbox or Distrobox container instead of layering packages.
+On immutable Fedora variants (Silverblue, Kinoite and derivatives), run the
+installer or a manual build inside a Toolbox or Distrobox container instead of
+layering packages on the host.
 
 ### Check before you run
 `bluesend --check` reads `/etc/os-release`, the kernel version, the desktop and
@@ -72,13 +108,21 @@ and exits with status 1 if something needs attention. It writes no files.
   usual sign).
 
 ## Does it touch my system?
-No. Bluesend is a single binary that runs as your normal user:
+Bluesend itself runs as your normal user and changes no Bluetooth or system
+settings:
 
-- **No install, no background service, no root.** Run it from the build folder
-  or copy the one binary anywhere. Delete the file to remove it.
-- **No kernel or driver changes.** It loads no kernel modules, sets no module
-  options, installs no udev rules, and does not edit `/etc/bluetooth/main.conf`
-  or any other system file.
+- **No system-wide install, no background service, no root to run it.**
+  Bluesend is one binary. The installer copies it to `~/.local/bin/bluesend`
+  and adds a marked PATH block to your own shell config. Run it from the build
+  folder or copy the binary anywhere else if you prefer. Delete the file to
+  remove it.
+- **The installer asks for sudo only to install gcc.** Rust and rustup stay in
+  your home folder. If `cc` is missing, the installer runs
+  `sudo dnf install -y gcc`, which adds the C compiler and the packages it
+  needs. It does not upgrade drivers or change Bluetooth settings.
+- **Bluesend makes no kernel or driver changes.** It loads no kernel modules,
+  sets no module options, installs no udev rules, and does not edit
+  `/etc/bluetooth/main.conf` or any other system file.
 - **No pairing or bonding.** It never asks BlueZ to pair with a device.
 - **Only BlueZ over the system D-Bus.** It uses the same Bluetooth service as
   `bluetoothctl`, GNOME Settings and DMS. Current BlueZ (5.88 on Fedora 45)
@@ -109,11 +153,13 @@ No. Bluesend is a single binary that runs as your normal user:
   and back in. Current Fedora does not need this.
 
 ## Using it
-Run the app on both devices:
+After the installer, open a new terminal and run this on both devices:
 
 ```sh
-./target/release/bluesend
+bluesend
 ```
+
+If you built it by hand, run `./target/release/bluesend` instead.
 
 Wait a few seconds. The status line changes to `● linked to <name>` when the
 two devices find each other.
@@ -182,6 +228,7 @@ source file stays on the sending device.
 
 ## Project layout
 ```
+install.sh       one-command installer: setup, build, install, PATH, check
 src/main.rs      entry point, CLI flags, terminal check, wires UI and radio
 src/app.rs       terminal UI, input, commands, chat rendering
 src/ble.rs       Bluetooth LE: advertise, scan, connect, GATT server/client

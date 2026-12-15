@@ -177,7 +177,7 @@ fn build_report() -> (String, i32) {
 
     say!(out);
     say!(out, "What Bluesend does not touch");
-    say!(out, "  - no installation, no background service, no root needed");
+    say!(out, "  - no system-wide install, no background service, no root needed");
     say!(out, "  - no kernel modules, no driver options, no udev rules, no /etc edits");
     say!(out, "  - no pairing or bonding requests, no firewall changes");
     say!(out, "  It only talks to BlueZ on the system D-Bus as your normal user.");
