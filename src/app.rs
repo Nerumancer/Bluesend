@@ -133,9 +133,77 @@ impl ImageFocus {
     }
 }
 
-struct ImagePanel {
-    path: String,
+#[derive(Default, Clone)]
+struct TextField {
+    text: String,
     cursor: usize,
+}
+
+impl TextField {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    fn clear(&mut self) {
+        self.text.clear();
+        self.cursor = 0;
+    }
+
+    fn insert_char(&mut self, c: char) {
+        if c.is_control() {
+            return;
+        }
+        self.text.insert(self.cursor, c);
+        self.cursor += c.len_utf8();
+    }
+
+    fn insert_str(&mut self, s: &str) {
+        self.text.insert_str(self.cursor, s);
+        self.cursor += s.len();
+    }
+
+    fn backspace(&mut self) {
+        if self.cursor > 0 {
+            let prev = prev_boundary(&self.text, self.cursor);
+            self.text.replace_range(prev..self.cursor, "");
+            self.cursor = prev;
+        }
+    }
+
+    fn delete(&mut self) {
+        if self.cursor < self.text.len() {
+            let next = next_boundary(&self.text, self.cursor);
+            self.text.replace_range(self.cursor..next, "");
+        }
+    }
+
+    fn left(&mut self) {
+        if self.cursor > 0 {
+            self.cursor = prev_boundary(&self.text, self.cursor);
+        }
+    }
+
+    fn right(&mut self) {
+        if self.cursor < self.text.len() {
+            self.cursor = next_boundary(&self.text, self.cursor);
+        }
+    }
+
+    fn home(&mut self) {
+        self.cursor = 0;
+    }
+
+    fn end(&mut self) {
+        self.cursor = self.text.len();
+    }
+}
+
+struct ImagePanel {
+    path: TextField,
     error: Option<String>,
     focus: ImageFocus,
 }
@@ -143,8 +211,7 @@ struct ImagePanel {
 impl ImagePanel {
     fn new() -> Self {
         Self {
-            path: String::new(),
-            cursor: 0,
+            path: TextField::new(),
             error: None,
             focus: ImageFocus::Path,
         }
@@ -227,8 +294,7 @@ struct InfoData {
 }
 
 struct ImageSnapshot {
-    path: String,
-    cursor: usize,
+    path: TextField,
     error: Option<String>,
     focus: ImageFocus,
 }
@@ -246,10 +312,12 @@ pub struct App {
     events_rx: mpsc::UnboundedReceiver<LinkEvent>,
     connected: Option<String>,
     status: String,
-    input: String,
-    cursor: usize,
+    input: TextField,
     focus: Focus,
     panel: Option<Panel>,
+    /// Scroll position inside the open Help or Info panel.
+    panel_scroll: usize,
+    panel_max_scroll: usize,
     /// Lines scrolled up from the bottom. Zero follows new messages.
     scroll: usize,
     /// Scroll view state from the last frame, used to hold the view in place.
@@ -276,10 +344,11 @@ impl App {
             events_rx,
             connected: None,
             status: "starting Bluetooth...".into(),
-            input: String::new(),
-            cursor: 0,
+            input: TextField::new(),
             focus: Focus::Input,
             panel: None,
+            panel_scroll: 0,
+            panel_max_scroll: 0,
             scroll: 0,
             last_max_scroll: 0,
             last_height: 0,
@@ -310,7 +379,9 @@ impl App {
         while let Ok(event) = self.events_rx.try_recv() {
             match event {
                 LinkEvent::Status(status) => {
-                    if !self.radio_dead && status.starts_with("radio thread failed") {
+                    let fatal = status.starts_with("radio thread failed")
+                        || status.starts_with("bad service filter");
+                    if fatal && !self.radio_dead {
                         self.radio_dead = true;
                         self.push_error(format!(
                             "radio: {status}. open INFO for details, or run nullwave --check."
@@ -387,7 +458,19 @@ impl App {
 
     fn radio_failed(&self) -> bool {
         let lower = self.status.to_ascii_lowercase();
-        lower.contains("radio thread failed") || lower.contains("bad service filter")
+        [
+            "radio thread failed",
+            "bad service filter",
+            "bluetooth unavailable",
+            "bluetooth is not answering",
+        ]
+        .iter()
+        .any(|needle| lower.contains(needle))
+    }
+
+    fn scan_only(&self) -> bool {
+        let lower = self.status.to_ascii_lowercase();
+        lower.contains("scan-only") || lower.contains("scanning to connect instead")
     }
 
     fn status_word(&self) -> (&'static str, Color) {
@@ -395,13 +478,29 @@ impl App {
             ("READY", GREEN)
         } else if self.radio_failed() {
             ("RADIO ERROR", RED)
+        } else if self.scan_only() {
+            ("SCAN ONLY", AMBER)
         } else {
             ("SEARCHING", AMBER)
         }
     }
 
+    fn link_word(&self) -> &'static str {
+        if self.connected.is_some() {
+            "LINKED"
+        } else if self.radio_failed() {
+            "RADIO ERROR"
+        } else if self.scan_only() {
+            "SCAN ONLY"
+        } else {
+            "SCANNING"
+        }
+    }
+
     fn open_panel(&mut self, panel: Panel) {
         self.panel = Some(panel);
+        self.panel_scroll = 0;
+        self.panel_max_scroll = 0;
         self.focus = Focus::Input;
     }
 
@@ -411,6 +510,8 @@ impl App {
 
     fn close_panel(&mut self) {
         self.panel = None;
+        self.panel_scroll = 0;
+        self.panel_max_scroll = 0;
         self.focus = Focus::Input;
     }
 
@@ -420,30 +521,9 @@ impl App {
         self.last_max_scroll = 0;
         self.last_height = 0;
         self.panel = None;
+        self.panel_scroll = 0;
+        self.panel_max_scroll = 0;
         self.focus = Focus::Input;
-    }
-
-    fn insert_input(&mut self, c: char) {
-        if c.is_control() {
-            return;
-        }
-        self.input.insert(self.cursor, c);
-        self.cursor += c.len_utf8();
-    }
-
-    fn backspace_input(&mut self) {
-        if self.cursor > 0 {
-            let prev = prev_boundary(&self.input, self.cursor);
-            self.input.replace_range(prev..self.cursor, "");
-            self.cursor = prev;
-        }
-    }
-
-    fn delete_input(&mut self) {
-        if self.cursor < self.input.len() {
-            let next = next_boundary(&self.input, self.cursor);
-            self.input.replace_range(self.cursor..next, "");
-        }
     }
 
     fn scroll_up(&mut self, lines: usize) {
@@ -483,9 +563,8 @@ impl App {
     }
 
     fn submit_message(&mut self) {
-        if self.input.trim().is_empty() {
+        if self.input.text.trim().is_empty() {
             self.input.clear();
-            self.cursor = 0;
             return;
         }
         if self.connected.is_none() {
@@ -495,10 +574,15 @@ impl App {
             self.scroll = 0;
             return;
         }
-        let text = self.input.trim().to_string();
+        let text = self.input.text.trim().to_string();
+        if self.out_tx.send(Outgoing::Text(text.clone())).is_err() {
+            self.push_error(
+                "the radio worker is not running — message not sent. run nullwave --check and restart nullwave.",
+            );
+            self.scroll = 0;
+            return;
+        }
         self.input.clear();
-        self.cursor = 0;
-        let _ = self.out_tx.send(Outgoing::Text(text.clone()));
         self.push_mine_text(text);
         self.scroll = 0;
     }
@@ -547,7 +631,7 @@ impl App {
                         && !key.modifiers.contains(KeyModifiers::ALT);
                     if !ctrl_only && !c.is_control() {
                         self.focus = Focus::Input;
-                        self.insert_input(c);
+                        self.input.insert_char(c);
                     }
                 }
                 _ => {}
@@ -556,29 +640,18 @@ impl App {
         }
         match key.code {
             KeyCode::Enter => self.submit_message(),
-            KeyCode::Backspace => self.backspace_input(),
-            KeyCode::Delete => self.delete_input(),
-            KeyCode::Left => {
-                if self.cursor > 0 {
-                    self.cursor = prev_boundary(&self.input, self.cursor);
-                }
-            }
-            KeyCode::Right => {
-                if self.cursor < self.input.len() {
-                    self.cursor = next_boundary(&self.input, self.cursor);
-                }
-            }
-            KeyCode::Home => self.cursor = 0,
-            KeyCode::End => self.cursor = self.input.len(),
-            KeyCode::Esc => {
-                self.input.clear();
-                self.cursor = 0;
-            }
+            KeyCode::Backspace => self.input.backspace(),
+            KeyCode::Delete => self.input.delete(),
+            KeyCode::Left => self.input.left(),
+            KeyCode::Right => self.input.right(),
+            KeyCode::Home => self.input.home(),
+            KeyCode::End => self.input.end(),
+            KeyCode::Esc => self.input.clear(),
             KeyCode::Char(c) => {
                 let ctrl_only = key.modifiers.contains(KeyModifiers::CONTROL)
                     && !key.modifiers.contains(KeyModifiers::ALT);
                 if !ctrl_only && !c.is_control() {
-                    self.insert_input(c);
+                    self.input.insert_char(c);
                 }
             }
             _ => {}
@@ -587,14 +660,30 @@ impl App {
 
     fn on_panel_key(&mut self, key: KeyEvent) {
         match self.panel.as_ref() {
-            Some(Panel::Help) | Some(Panel::Info) => {
-                if matches!(
-                    key.code,
-                    KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q')
-                ) {
-                    self.close_panel();
+            Some(Panel::Help) | Some(Panel::Info) => match key.code {
+                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => self.close_panel(),
+                KeyCode::Up => {
+                    self.panel_scroll = self.panel_scroll.saturating_sub(1);
                 }
-            }
+                KeyCode::Down => {
+                    self.panel_scroll = self
+                        .panel_scroll
+                        .saturating_add(1)
+                        .min(self.panel_max_scroll);
+                }
+                KeyCode::PageUp => {
+                    self.panel_scroll = self.panel_scroll.saturating_sub(6);
+                }
+                KeyCode::PageDown => {
+                    self.panel_scroll = self
+                        .panel_scroll
+                        .saturating_add(6)
+                        .min(self.panel_max_scroll);
+                }
+                KeyCode::Home => self.panel_scroll = 0,
+                KeyCode::End => self.panel_scroll = self.panel_max_scroll,
+                _ => {}
+            },
             Some(Panel::Clear { .. }) => {
                 let mut action: Option<bool> = None;
                 if let Some(Panel::Clear { focus }) = self.panel.as_mut() {
@@ -636,34 +725,17 @@ impl App {
                             }
                         }
                         KeyCode::Backspace if img.focus == ImageFocus::Path => {
-                            if img.cursor > 0 {
-                                let prev = prev_boundary(&img.path, img.cursor);
-                                img.path.replace_range(prev..img.cursor, "");
-                                img.cursor = prev;
-                                img.error = None;
-                            }
+                            img.path.backspace();
+                            img.error = None;
                         }
                         KeyCode::Delete if img.focus == ImageFocus::Path => {
-                            if img.cursor < img.path.len() {
-                                let next = next_boundary(&img.path, img.cursor);
-                                img.path.replace_range(img.cursor..next, "");
-                                img.error = None;
-                            }
+                            img.path.delete();
+                            img.error = None;
                         }
-                        KeyCode::Left if img.focus == ImageFocus::Path => {
-                            if img.cursor > 0 {
-                                img.cursor = prev_boundary(&img.path, img.cursor);
-                            }
-                        }
-                        KeyCode::Right if img.focus == ImageFocus::Path => {
-                            if img.cursor < img.path.len() {
-                                img.cursor = next_boundary(&img.path, img.cursor);
-                            }
-                        }
-                        KeyCode::Home if img.focus == ImageFocus::Path => img.cursor = 0,
-                        KeyCode::End if img.focus == ImageFocus::Path => {
-                            img.cursor = img.path.len()
-                        }
+                        KeyCode::Left if img.focus == ImageFocus::Path => img.path.left(),
+                        KeyCode::Right if img.focus == ImageFocus::Path => img.path.right(),
+                        KeyCode::Home if img.focus == ImageFocus::Path => img.path.home(),
+                        KeyCode::End if img.focus == ImageFocus::Path => img.path.end(),
                         KeyCode::Char(c) => {
                             let ctrl_only = key.modifiers.contains(KeyModifiers::CONTROL)
                                 && !key.modifiers.contains(KeyModifiers::ALT);
@@ -671,8 +743,7 @@ impl App {
                                 if img.focus != ImageFocus::Path {
                                     img.focus = ImageFocus::Path;
                                 }
-                                img.path.insert(img.cursor, c);
-                                img.cursor += c.len_utf8();
+                                img.path.insert_char(c);
                                 img.error = None;
                             }
                         }
@@ -705,8 +776,7 @@ impl App {
                 if img.focus != ImageFocus::Path {
                     img.focus = ImageFocus::Path;
                 }
-                img.path.insert_str(img.cursor, &clean);
-                img.cursor += clean.len();
+                img.path.insert_str(&clean);
                 img.error = None;
             }
             return;
@@ -714,8 +784,7 @@ impl App {
         if self.focus != Focus::Input {
             self.focus = Focus::Input;
         }
-        self.input.insert_str(self.cursor, &clean);
-        self.cursor += clean.len();
+        self.input.insert_str(&clean);
     }
 
     pub fn on_mouse(&mut self, mouse: MouseEvent) {
@@ -734,11 +803,18 @@ impl App {
             MouseEventKind::ScrollUp => {
                 if self.panel.is_none() {
                     self.scroll_up(3);
+                } else if matches!(self.panel.as_ref(), Some(Panel::Help) | Some(Panel::Info)) {
+                    self.panel_scroll = self.panel_scroll.saturating_sub(3);
                 }
             }
             MouseEventKind::ScrollDown => {
                 if self.panel.is_none() {
                     self.scroll_down(3);
+                } else if matches!(self.panel.as_ref(), Some(Panel::Help) | Some(Panel::Info)) {
+                    self.panel_scroll = self
+                        .panel_scroll
+                        .saturating_add(3)
+                        .min(self.panel_max_scroll);
                 }
             }
             _ => {}
@@ -810,19 +886,27 @@ impl App {
         let Some(Panel::Image(mut img)) = self.panel.take() else {
             return;
         };
-        let trimmed = img.path.trim();
+        let trimmed = img.path.text.trim().to_string();
         let result = if trimmed.is_empty() {
             Err("enter a path to a PNG or JPEG file".to_string())
         } else if self.connected.is_none() {
             Err("not linked — try again when the other device is found".to_string())
         } else {
-            let path = clean_path(trimmed);
+            let path = clean_path(&trimmed);
             image::prepare(Path::new(&path))
         };
         match result {
             Ok(prepared) => {
                 let (width, height) = (prepared.width, prepared.height);
-                let _ = self.out_tx.send(Outgoing::Image(prepared.jpeg.clone()));
+                if self.out_tx.send(Outgoing::Image(prepared.jpeg.clone())).is_err() {
+                    img.error = Some(
+                        "the radio worker is not running — image not sent. run nullwave --check and restart nullwave."
+                            .to_string(),
+                    );
+                    img.focus = ImageFocus::Path;
+                    self.panel = Some(Panel::Image(img));
+                    return;
+                }
                 self.items.push(ChatItem::image(
                     Kind::Mine,
                     self.identity.username.clone(),
@@ -875,29 +959,63 @@ impl App {
         let base = Style::default().bg(BG).fg(FG);
         frame.render_widget(Block::default().style(base), area);
 
-        let [top_area, rule1, status_area, chat_area, rule2, label_area, entry_area, actions_area, note_area] =
-            Layout::vertical([
+        if area.height >= 20 {
+            let [top_area, rule1, status_area, chat_area, rule2, label_area, entry_area, actions_area, note_area] =
+                Layout::vertical([
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                    Constraint::Min(3),
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                    Constraint::Length(3),
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                ])
+                .areas(area);
+            self.draw_topbar(frame, top_area);
+            draw_rule(frame, rule1);
+            self.draw_chat(frame, chat_area);
+            self.draw_status(frame, status_area);
+            draw_rule(frame, rule2);
+            self.draw_input_label(frame, label_area);
+            self.draw_entry(frame, entry_area);
+            self.draw_actions(frame, actions_area);
+            self.draw_note(frame, note_area);
+        } else if area.height >= 13 {
+            // Compact layout for medium terminals: keep the message box and
+            // action buttons, drop the label, footer note and second rule.
+            let [top_area, rule1, status_area, chat_area, entry_area, actions_area] =
+                Layout::vertical([
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                    Constraint::Length(1),
+                    Constraint::Min(2),
+                    Constraint::Length(3),
+                    Constraint::Length(1),
+                ])
+                .areas(area);
+            self.draw_topbar(frame, top_area);
+            draw_rule(frame, rule1);
+            self.draw_chat(frame, chat_area);
+            self.draw_status(frame, status_area);
+            self.draw_entry(frame, entry_area);
+            self.draw_actions(frame, actions_area);
+        } else {
+            // Minimal layout for very short terminals: the message box stays
+            // visible, with the chat log above it.
+            let [top_area, status_area, chat_area, entry_area] = Layout::vertical([
                 Constraint::Length(1),
                 Constraint::Length(1),
-                Constraint::Length(1),
-                Constraint::Min(3),
-                Constraint::Length(1),
-                Constraint::Length(1),
+                Constraint::Min(1),
                 Constraint::Length(3),
-                Constraint::Length(1),
-                Constraint::Length(1),
             ])
             .areas(area);
-
-        self.draw_topbar(frame, top_area);
-        draw_rule(frame, rule1);
-        self.draw_chat(frame, chat_area);
-        self.draw_status(frame, status_area);
-        draw_rule(frame, rule2);
-        self.draw_input_label(frame, label_area);
-        self.draw_entry(frame, entry_area);
-        self.draw_actions(frame, actions_area);
-        self.draw_note(frame, note_area);
+            self.draw_topbar(frame, top_area);
+            self.draw_chat(frame, chat_area);
+            self.draw_status(frame, status_area);
+            self.draw_entry(frame, entry_area);
+        }
         if self.panel.is_some() {
             self.draw_panel(frame, area);
         }
@@ -911,22 +1029,13 @@ impl App {
         let brand_w = " NULLWAVE ".width();
         let tag = "P2P MESSENGER";
         let tag_w = tag.width();
-        let host = format!(
-            "{} :: {}",
-            self.identity.adv_name(),
-            if self.connected.is_some() {
-                "LINKED"
-            } else {
-                "SCANNING"
-            }
-        );
+        let host = format!("{} :: {}", self.identity.adv_name(), self.link_word());
         let host_w = host.width();
         let info_label = "[ INFO ]";
         let help_label = "[ HELP ]";
         let info_w = info_label.width();
         let help_w = help_label.width();
         let gap = 2usize;
-        let star_w = 1usize;
 
         let mut show_star = true;
         let mut show_host = true;
@@ -937,7 +1046,7 @@ impl App {
                 + info_w
                 + gap
                 + help_w
-                + if star { 2 + star_w } else { 0 }
+                + if star { 3 } else { 0 }
         };
         let fits = |tag: bool, host: bool, star: bool| {
             left_end(tag) + 1 + right_w(host, star) <= width.saturating_sub(1)
@@ -996,14 +1105,10 @@ impl App {
                 Hit::Help,
             ));
         }
-        x += help_w;
         if show_star {
             spans.push(Span::raw("  "));
-            x += 2;
             spans.push(Span::styled("★", Style::default().fg(GREEN)));
-            x += star_w;
         }
-        let _ = x;
         frame.render_widget(
             Paragraph::new(Line::from(spans)).style(Style::default().bg(BG)),
             area,
@@ -1270,7 +1375,7 @@ impl App {
             return;
         }
         let send_w = 8usize;
-        let show_send = inner_w >= 26;
+        let show_send = inner_w >= 21;
         let chip_rel_x = inner_w.saturating_sub(1 + send_w);
         let text_w = if show_send {
             chip_rel_x.saturating_sub(4)
@@ -1285,7 +1390,7 @@ impl App {
                 0usize,
             )
         } else {
-            slice_input(&self.input, self.cursor, text_w)
+            slice_input(&self.input.text, self.input.cursor, text_w)
         };
         let shown_width = shown.width();
         let mut spans: Vec<Span<'static>> = vec![
@@ -1387,17 +1492,29 @@ impl App {
             Some(Panel::Clear { focus }) => PanelView::Clear(*focus),
             Some(Panel::Image(img)) => PanelView::Image(ImageSnapshot {
                 path: img.path.clone(),
-                cursor: img.cursor,
                 error: img.error.clone(),
                 focus: img.focus,
             }),
             None => return,
         };
         match view {
-            PanelView::Help => draw_help_panel(frame, area, &mut self.hits),
+            PanelView::Help => draw_help_panel(
+                frame,
+                area,
+                &mut self.panel_scroll,
+                &mut self.panel_max_scroll,
+                &mut self.hits,
+            ),
             PanelView::Info => {
                 let data = self.info_data();
-                draw_info_panel(frame, area, &data, &mut self.hits);
+                draw_info_panel(
+                    frame,
+                    area,
+                    &data,
+                    &mut self.panel_scroll,
+                    &mut self.panel_max_scroll,
+                    &mut self.hits,
+                );
             }
             PanelView::Clear(focus) => draw_clear_panel(frame, area, focus, &mut self.hits),
             PanelView::Image(snapshot) => draw_image_panel(frame, area, &snapshot, &mut self.hits),
@@ -1818,7 +1935,12 @@ fn help_lines(inner_w: usize) -> Vec<Line<'static>> {
         "close a panel, or clear the message box",
         wrap_w,
     );
-    push_labeled(&mut lines, "PgUp / PgDn", "scroll the chat", wrap_w);
+    push_labeled(
+        &mut lines,
+        "PgUp / PgDn",
+        "scroll the chat, or an open help/info panel",
+        wrap_w,
+    );
     push_labeled(&mut lines, "Ctrl+C", "quit Nullwave", wrap_w);
     lines.push(heading("BUTTONS"));
     push_labeled(&mut lines, "[ IMG ]", "send a PNG or JPEG picture", wrap_w);
@@ -1854,18 +1976,36 @@ fn help_lines(inner_w: usize) -> Vec<Line<'static>> {
     lines
 }
 
-fn draw_help_panel(frame: &mut Frame, area: Rect, hits: &mut Vec<(Rect, Hit)>) {
+fn draw_help_panel(
+    frame: &mut Frame,
+    area: Rect,
+    scroll: &mut usize,
+    max_scroll_out: &mut usize,
+    hits: &mut Vec<(Rect, Hit)>,
+) {
     let width = panel_width(area, HELP_PREF_WIDTH);
     let inner_w = usize::from(width.saturating_sub(2));
     let lines = help_lines(inner_w);
-    let height = panel_height(area, lines.len());
-    let Some(inner) = panel_frame(frame, area, "HELP", width, height, hits) else {
-        return;
-    };
-    draw_centered_lines(frame, inner, lines);
+    draw_scrollable_panel(
+        frame,
+        area,
+        "HELP",
+        width,
+        lines,
+        scroll,
+        max_scroll_out,
+        hits,
+    );
 }
 
-fn draw_info_panel(frame: &mut Frame, area: Rect, data: &InfoData, hits: &mut Vec<(Rect, Hit)>) {
+fn draw_info_panel(
+    frame: &mut Frame,
+    area: Rect,
+    data: &InfoData,
+    scroll: &mut usize,
+    max_scroll_out: &mut usize,
+    hits: &mut Vec<(Rect, Hit)>,
+) {
     let width = panel_width(area, INFO_PREF_WIDTH);
     let inner_w = usize::from(width.saturating_sub(2));
     let wrap_w = inner_w.saturating_sub(2).max(8);
@@ -1889,11 +2029,69 @@ fn draw_info_panel(frame: &mut Frame, area: Rect, data: &InfoData, hits: &mut Ve
         "Chats stay in memory only and vanish when Nullwave closes.",
         wrap_w,
     );
+    draw_scrollable_panel(
+        frame,
+        area,
+        "INFO",
+        width,
+        lines,
+        scroll,
+        max_scroll_out,
+        hits,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_scrollable_panel(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    width: u16,
+    lines: Vec<Line<'static>>,
+    scroll: &mut usize,
+    max_scroll_out: &mut usize,
+    hits: &mut Vec<(Rect, Hit)>,
+) {
     let height = panel_height(area, lines.len());
-    let Some(inner) = panel_frame(frame, area, "INFO", width, height, hits) else {
+    let Some(inner) = panel_frame(frame, area, title, width, height, hits) else {
+        *scroll = 0;
+        *max_scroll_out = 0;
         return;
     };
-    draw_centered_lines(frame, inner, lines);
+    let content_rows = usize::from(inner.height.saturating_sub(3)).max(1);
+    let max_scroll = lines.len().saturating_sub(content_rows);
+    *max_scroll_out = max_scroll;
+    let scroll_now = (*scroll).min(max_scroll);
+    *scroll = scroll_now;
+    if max_scroll > 0 {
+        let hint = format!("↑↓ scroll {}/{}", scroll_now + 1, max_scroll + 1);
+        let hint_w = hint.width() as u16;
+        let close_w = "[ X ]".width() as u16;
+        if inner.width >= close_w + 3 + hint_w + 8 {
+            let close_x = inner.x + inner.width - close_w - 1;
+            let hint_x = close_x.saturating_sub(2 + hint_w);
+            frame.render_widget(
+                Paragraph::new(Line::from(Span::styled(hint, Style::default().fg(DIM))))
+                    .style(Style::default().bg(PANEL_BG)),
+                Rect::new(hint_x, inner.y, hint_w, 1),
+            );
+        }
+    }
+    let content = Rect::new(
+        inner.x,
+        inner.y + 3,
+        inner.width,
+        inner.height.saturating_sub(3),
+    );
+    let visible: Vec<Line<'static>> = lines
+        .into_iter()
+        .skip(scroll_now)
+        .take(content_rows)
+        .collect();
+    frame.render_widget(
+        Paragraph::new(Text::from(visible)).style(Style::default().bg(PANEL_BG)),
+        content,
+    );
 }
 
 fn draw_clear_panel(
@@ -2012,7 +2210,7 @@ fn draw_image_panel(
                 0usize,
             )
         } else {
-            slice_input(&snap.path, snap.cursor, text_w)
+            slice_input(&snap.path.text, snap.path.cursor, text_w)
         };
         let spans: Vec<Span<'static>> = vec![
             Span::raw(" "),
@@ -2110,13 +2308,24 @@ mod tests {
     use std::path::PathBuf;
 
     fn test_app() -> (App, mpsc::UnboundedReceiver<Outgoing>) {
+        let (app, ev_tx, out_rx) = test_app_with_events();
+        drop(ev_tx);
+        (app, out_rx)
+    }
+
+    fn test_app_with_events(
+    ) -> (
+        App,
+        mpsc::UnboundedSender<LinkEvent>,
+        mpsc::UnboundedReceiver<Outgoing>,
+    ) {
         let identity = Identity {
             username: "tester".into(),
             id: 0x1234_5678_9abc_def0,
         };
         let (out_tx, out_rx) = mpsc::unbounded_channel();
-        let (_ev_tx, ev_rx) = mpsc::unbounded_channel();
-        (App::new(identity, out_tx, ev_rx), out_rx)
+        let (ev_tx, ev_rx) = mpsc::unbounded_channel();
+        (App::new(identity, out_tx, ev_rx), ev_tx, out_rx)
     }
 
     fn render(app: &mut App, width: u16, height: u16) -> String {
@@ -2229,7 +2438,7 @@ mod tests {
         let (mut app, _rx) = test_app();
         type_text(&mut app, "hello");
         press(&mut app, KeyCode::Enter);
-        assert_eq!(app.input, "hello");
+        assert_eq!(app.input.text, "hello");
         let screen = render(&mut app, 100, 30);
         assert!(screen.contains("ERROR"));
         assert!(screen.contains("not linked"));
@@ -2240,7 +2449,7 @@ mod tests {
     fn paste_keeps_text_on_one_line() {
         let (mut app, _rx) = test_app();
         app.on_paste("hello\nworld\r\nagain".into());
-        assert_eq!(app.input, "hello world  again");
+        assert_eq!(app.input.text, "hello world  again");
     }
 
     #[test]
@@ -2461,7 +2670,7 @@ mod tests {
         let screen = render(&mut app, 100, 30);
         let (col, row) = find_text(&screen, "[ SEND ]");
         click(&mut app, col, row);
-        assert_eq!(app.input, "");
+        assert_eq!(app.input.text, "");
         assert!(matches!(out_rx.try_recv(), Ok(Outgoing::Text(text)) if text == "click send"));
         let screen = render(&mut app, 100, 30);
         assert!(screen.contains("click send"));
@@ -2487,6 +2696,117 @@ mod tests {
         let chat_after: Vec<&str> = after.lines().skip(3).take(10).collect();
         assert_eq!(chat_before, chat_after, "the scrolled chat should not move");
         assert!(!after.contains("a new line"));
+    }
+
+    #[test]
+    fn small_terminals_keep_the_message_box_visible() {
+        let (mut app, _rx) = test_app();
+        let screen = render(&mut app, 40, 12);
+        assert!(screen.contains("NULLWAVE"));
+        assert!(screen.contains("STATUS"));
+        assert!(screen.contains("waiting for the other device"));
+        assert!(screen.contains("type a message"));
+        assert!(screen.contains("[ SEND ]"));
+        type_text(&mut app, "hi");
+        let screen = render(&mut app, 40, 12);
+        assert!(screen.contains("hi"));
+        press(&mut app, KeyCode::Esc);
+        let screen = render(&mut app, 50, 14);
+        assert!(screen.contains("type a message, press enter"));
+        assert!(screen.contains("[ SEND ]"));
+        assert!(screen.contains("[ IMG ]"));
+        assert!(screen.contains("[ CLEAR ]"));
+    }
+
+    #[test]
+    fn help_panel_scrolls_on_short_terminals() {
+        let (mut app, _rx) = test_app();
+        app.open_panel(Panel::Help);
+        let screen = render(&mut app, 56, 14);
+        assert!(screen.contains("CONTROLS"));
+        assert!(screen.contains("scroll"));
+        assert!(!screen.contains("NOTES"));
+        press(&mut app, KeyCode::PageDown);
+        press(&mut app, KeyCode::PageDown);
+        let screen = render(&mut app, 56, 14);
+        assert!(screen.contains("NOTES"));
+        press(&mut app, KeyCode::End);
+        let screen = render(&mut app, 56, 14);
+        assert!(screen.contains("Mouse clicks work"));
+        for _ in 0..10 {
+            app.on_mouse(MouseEvent {
+                kind: MouseEventKind::ScrollUp,
+                column: 0,
+                row: 0,
+                modifiers: KeyModifiers::NONE,
+            });
+        }
+        let screen = render(&mut app, 56, 14);
+        assert!(screen.contains("CONTROLS"));
+        assert!(!screen.contains("NOTES"));
+    }
+
+    #[test]
+    fn send_failure_keeps_draft_when_radio_worker_is_gone() {
+        let (mut app, rx) = test_app();
+        drop(rx);
+        app.connected = Some("bob".into());
+        type_text(&mut app, "hello");
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.input.text, "hello");
+        assert!(!app.items.iter().any(|item| item.kind == Kind::Mine));
+        let screen = render(&mut app, 100, 30);
+        assert!(screen.contains("radio worker is not running"));
+        assert!(screen.contains("hello"));
+    }
+
+    #[test]
+    fn link_events_update_chat_status_and_radio_error() {
+        let (mut app, ev_tx, _rx) = test_app_with_events();
+        ev_tx.send(LinkEvent::Connected { peer: "bob".into() }).unwrap();
+        ev_tx.send(LinkEvent::Text { text: "hi there".into() }).unwrap();
+        ev_tx.send(LinkEvent::Image { jpeg: jpeg_for_test() }).unwrap();
+        ev_tx.send(LinkEvent::Notice("protocol: bad packet".into())).unwrap();
+        app.drain_events();
+        assert_eq!(app.connected.as_deref(), Some("bob"));
+        let screen = render(&mut app, 100, 46);
+        assert!(screen.contains("link up with bob"));
+        assert!(screen.contains("BOB"));
+        assert!(screen.contains("hi there"));
+        assert!(screen.contains("[IMAGE 40×30 PX"));
+        assert!(screen.contains("protocol: bad packet"));
+        assert!(screen.contains("READY"));
+        assert!(screen.contains(":: LINKED"));
+
+        ev_tx
+            .send(LinkEvent::Disconnected {
+                reason: "timeout".into(),
+            })
+            .unwrap();
+        app.drain_events();
+        assert!(app.connected.is_none());
+        let screen = render(&mut app, 100, 46);
+        assert!(screen.contains("link closed (timeout) — searching again"));
+        assert!(screen.contains("SEARCHING"));
+
+        ev_tx
+            .send(LinkEvent::Status(
+                "advertising unavailable: denied — scanning to connect instead".into(),
+            ))
+            .unwrap();
+        app.drain_events();
+        let screen = render(&mut app, 100, 30);
+        assert!(screen.contains("SCAN ONLY"));
+        assert!(screen.contains(":: SCAN ONLY"));
+
+        ev_tx
+            .send(LinkEvent::Status("radio thread failed: boom".into()))
+            .unwrap();
+        app.drain_events();
+        let screen = render(&mut app, 100, 30);
+        assert!(screen.contains("RADIO ERROR"));
+        assert!(screen.contains(":: RADIO ERROR"));
+        assert!(screen.contains("radio: radio thread failed: boom"));
     }
 
     #[test]

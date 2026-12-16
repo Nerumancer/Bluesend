@@ -165,8 +165,9 @@ settings:
 - **Clean exit.** When `nullwave` quits or is killed, closing the D-Bus
   connection makes BlueZ remove its advertisement and GATT service.
 - **Fallback instead of failing.** If BlueZ refuses the advertising or GATT
-  server role, Nullwave says so in the status line and switches to scan-only
-  mode. It still connects to the other device, which advertises normally.
+  server role, Nullwave keeps going in scan-only mode. The status line shows
+  `SCAN ONLY` and `[ INFO ]` → `RADIO` shows the reason. It still connects to
+  the other device, which advertises normally.
 
 ### Fedora notes
 - **Bluetooth is off or blocked**: turn it on in GNOME Settings or the DMS
@@ -203,9 +204,10 @@ changes to `READY`, the chat name shows the other device's user name, and a
 The screen works like a small chat app:
 
 - **Top bar**: `NULLWAVE`, your radio address (`nw-...`), the link state
-  (`SCANNING` or `LINKED`), and the `[ INFO ]` and `[ HELP ]` buttons.
-- **Status line**: `STATUS` (`SEARCHING`, `READY` or `RADIO ERROR`) and the
-  chat name (`NEW CHAT` or the peer's user name).
+  (`LINKED`, `SCANNING`, `SCAN ONLY` or `RADIO ERROR`), and the `[ INFO ]` and
+  `[ HELP ]` buttons.
+- **Status line**: `STATUS` (`SEARCHING`, `SCAN ONLY`, `READY` or
+  `RADIO ERROR`) and the chat name (`NEW CHAT` or the peer's user name).
 - **Chat log**: your messages under `YOU`, the other device's messages under
   its user name, and system or error notes under `SYS` or `ERROR`.
 - **Message box**: type after `>` and press `Enter` (or click `[ SEND ]`) to
@@ -213,6 +215,8 @@ The screen works like a small chat app:
   device.
 - **Panels**: `[ INFO ]`, `[ HELP ]`, `[ IMG ]` and `[ CLEAR ]` open small
   panels on top of the chat. Close a panel with `Esc` or its `[ X ]` button.
+  Scroll the help and info panels with `↑`/`↓`, `PgUp`/`PgDn` or the mouse
+  wheel when the terminal is short.
 
 | Input | Action |
 | --- | --- |
@@ -224,7 +228,7 @@ The screen works like a small chat app:
 | `[ CLEAR ]` | ask before clearing the chat on this device |
 | `[ INFO ]` | device id, link state, radio state and message counts |
 | `[ HELP ]` | list controls and buttons |
-| `PgUp` / `PgDn` or mouse wheel | scroll the chat |
+| `PgUp` / `PgDn` or mouse wheel | scroll the chat, or the open help/info panel |
 | `Esc` | close a panel, or clear the message box |
 | `Ctrl+C` | quit Nullwave |
 
