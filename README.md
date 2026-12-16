@@ -280,6 +280,7 @@ source file stays on the sending device.
 
 ## Project layout
 ```
+LICENSE                           full GPL-3.0 license text
 install.sh                        installer: prebuilt binary (1.5 MB) or --from-source, PATH, check
 dist/nullwave-0.1.0-linux-x86_64  prebuilt x86_64 Linux binary (about 1.5 MB)
 src/main.rs                       entry point, CLI flags, terminal check, wires UI and radio
@@ -311,3 +312,7 @@ grep -q "^BINARY_SHA256=\"$(sha256sum dist/nullwave-0.1.0-linux-x86_64 | cut -d'
 
 ./target/release/nullwave --check
 ```
+
+## License
+Nullwave is licensed under the GNU General Public License version 3 only
+(GPL-3.0-only). See [LICENSE](LICENSE) for the full license text.
