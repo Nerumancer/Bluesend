@@ -73,9 +73,9 @@ remove.
 
 ### Other CPU types and OSes (build from source)
 The full source code is always in this repository:
-https://github.com/Nerumancer/Nullwave. The normal installer above does not
-download the repo and does not install Rust. Use this section only when the
-prebuilt x86_64 Linux binary cannot run on your machine.
+https://github.com/Nerumancer/Nullwave. Use this section only when the
+prebuilt x86_64 Linux binary cannot run on your machine. The one-line install
+above does not need Rust, git, or a compiler.
 
 **Linux with another CPU type** (aarch64, riscv64, loongarch64, ...): the
 installer can build and install Nullwave from source:
@@ -84,37 +84,12 @@ installer can build and install Nullwave from source:
 curl -fsSL https://raw.githubusercontent.com/Nerumancer/Nullwave/main/install.sh | sh -s -- --from-source
 ```
 
-It needs `rustc` 1.94 or newer, Cargo and a C linker (`cc`). Install Rust
-first if `cargo --version` fails (step 1 below). The script stops with a clear
-message when Cargo is missing; it never installs Rust for you. A source build
-downloads about 20 MB of Cargo crates that use around 130 MB on disk. The
-normal prebuilt install stays at about 1.5 MB.
-
-**Fedora or another Linux, built by hand:**
-
-```sh
-# 1. Rust. The radio crate needs rustc 1.94 or newer.
-#    If `rustc --version` is missing or too old, install rustup:
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-. "$HOME/.cargo/env"
-
-# 2. A linker, only if `cc --version` fails:
-sudo dnf install gcc
-
-# 3. Get the source and build
-git clone https://github.com/Nerumancer/Nullwave.git
-cd Nullwave
-cargo build --release --locked
-
-# 4. Check your machine (read-only, changes nothing)
-./target/release/nullwave --check
-
-# 5. Run the app on both devices
-./target/release/nullwave
-```
-
-To install the built binary, copy it to your PATH:
-`install -m 0755 target/release/nullwave ~/.local/bin/nullwave`.
+It needs `rustc` 1.94 or newer, Cargo and a C linker (`cc`). If `cargo
+--version` fails, install Rust from https://rustup.rs first and open a new
+terminal. The script stops with a clear message when Cargo is missing; it
+never installs Rust for you. A source build downloads about 20 MB of Cargo
+crates that use around 130 MB on disk. The normal prebuilt install stays at
+about 1.5 MB.
 
 On immutable Fedora variants (Silverblue, Kinoite and derivatives), the
 one-command installer works as-is because it only writes to your home folder.
@@ -210,7 +185,8 @@ After the installer, open a new terminal and run this on both devices:
 nullwave
 ```
 
-If you built it by hand, run `./target/release/nullwave` instead.
+If you built it by hand (see [Development](#development)), run
+`./target/release/nullwave` instead.
 
 Wait a few seconds. The status line changes to `● linked to <name>` when the
 two devices find each other.
@@ -262,8 +238,8 @@ source file stays on the sending device.
 - **Fedora / Linux**: BlueZ with `bluetoothd` running and a working system
   D-Bus. The prebuilt binary is for x86_64 Linux (Fedora 40 or newer); other
   CPU types can use the `--from-source` install command above or build by
-  hand. No extra libraries are needed to run it (the radio crate is pure
-  Rust).
+  hand (see [Development](#development)). No extra libraries are needed to
+  run it (the radio crate is pure Rust).
 - **Windows and macOS**: the full source is in this repository and the radio
   crate has backends for both, but Fedora is the supported target now and
   neither OS is tested. Windows: build with Cargo and a C linker (steps
@@ -307,6 +283,34 @@ from source, or `./install.sh --uninstall` to remove Nullwave. These commands
 are only for working on the project; the normal install is the one-line curl
 command above.
 
+### Build by hand
+To build by hand on Fedora or another Linux:
+
+```sh
+# 1. Rust. The radio crate needs rustc 1.94 or newer.
+#    If `rustc --version` is missing or too old, install rustup:
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+. "$HOME/.cargo/env"
+
+# 2. A linker, only if `cc --version` fails:
+sudo dnf install gcc
+
+# 3. Get the source and build
+git clone https://github.com/Nerumancer/Nullwave.git
+cd Nullwave
+cargo build --release --locked
+
+# 4. Check your machine (read-only, changes nothing)
+./target/release/nullwave --check
+
+# 5. Run the app on both devices
+./target/release/nullwave
+```
+
+To install the built binary, copy it to your PATH:
+`install -m 0755 target/release/nullwave ~/.local/bin/nullwave`.
+
+### Tests and release builds
 ```sh
 cargo test                # protocol, image compression, identity, doctor, UI rendering
                           # (also tries real images from /home/defucker/Pictures/Memes when present)
@@ -322,8 +326,6 @@ grep -q "^BINARY_SHA256=\"$(sha256sum dist/nullwave-0.1.0-linux-x86_64 | cut -d'
 
 # On a version bump, rename the file to dist/nullwave-<version>-linux-x86_64
 # and update BINARY_NAME (and BINARY_SHA256) in install.sh.
-
-./target/release/nullwave --check
 ```
 
 ## License
