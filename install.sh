@@ -33,7 +33,7 @@
 set -eu
 
 BINARY_NAME="nullwave-0.1.0-linux-x86_64"
-BINARY_SHA256="3ea0d5df0949949bb77f30c42ee1e5e2c586a348aac0c3da4cad8eeab2ae62dc"
+BINARY_SHA256="29e07f8ece0f9304251924b6809c062da36d649b9212b2864174523693cce71b"
 DEFAULT_BINARY_URL="https://raw.githubusercontent.com/Nerumancer/Nullwave/main/dist/$BINARY_NAME"
 DEFAULT_SOURCE_URL="https://github.com/Nerumancer/Nullwave/archive/refs/heads/main.tar.gz"
 HOME_DIR="${HOME:?HOME is not set}"

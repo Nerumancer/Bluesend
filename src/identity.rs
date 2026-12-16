@@ -22,10 +22,6 @@ impl Identity {
         }
     }
 
-    pub fn short_id(&self) -> String {
-        format!("{:08x}", (self.id & 0xffff_ffff) as u32)
-    }
-
     /// Name put in the BLE advertisement, e.g. `nw-1a2b3c4d5e6f7788`.
     pub fn adv_name(&self) -> String {
         format!("{ADV_PREFIX}{:016x}", self.id)

@@ -29,15 +29,6 @@ pub struct PreparedImage {
     pub jpeg: Vec<u8>,
     pub width: u32,
     pub height: u32,
-    pub source_bytes: u64,
-    pub source_width: u32,
-    pub source_height: u32,
-}
-
-impl PreparedImage {
-    pub fn kb(&self) -> f64 {
-        self.jpeg.len() as f64 / 1024.0
-    }
 }
 
 /// Read a PNG or JPEG file, shrink it, and encode it for the radio link.
@@ -64,10 +55,10 @@ pub fn prepare(path: &Path) -> Result<PreparedImage, String> {
     if width == 0 || height == 0 {
         return Err("image has no pixels".into());
     }
-    compress(&img, meta.len(), width, height)
+    compress(&img, width, height)
 }
 
-fn compress(img: &DynamicImage, source_bytes: u64, source_width: u32, source_height: u32) -> Result<PreparedImage, String> {
+fn compress(img: &DynamicImage, source_width: u32, source_height: u32) -> Result<PreparedImage, String> {
     let mut last_error = String::from("could not encode image");
     let mut best: Option<PreparedImage> = None;
     for (edge, quality) in ATTEMPTS {
@@ -88,9 +79,6 @@ fn compress(img: &DynamicImage, source_bytes: u64, source_width: u32, source_hei
             jpeg,
             width,
             height,
-            source_bytes,
-            source_width,
-            source_height,
         };
         let fits = candidate.jpeg.len() <= MAX_OUTPUT_BYTES;
         best = Some(candidate);
@@ -203,7 +191,7 @@ mod tests {
         assert_eq!(&prepared.jpeg[..2], &[0xff, 0xd8]);
         assert!(prepared.width <= 112 && prepared.height <= 112);
         assert!(prepared.width >= prepared.height, "aspect ratio is kept");
-        assert_eq!((prepared.source_width, prepared.source_height), (900, 600));
+        assert_eq!((prepared.width, prepared.height), (112, 75));
 
         let decoded = decode(&prepared.jpeg).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (prepared.width, prepared.height));

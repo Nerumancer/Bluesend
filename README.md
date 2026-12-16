@@ -1,32 +1,40 @@
 # Nullwave
 An app that allows device 2 device communication via bluetooth so me and my friend can communicate in class even if the school wifi is down.
 
-A tiny terminal messenger that links two devices directly over Bluetooth Low
-Energy. No server, no account, no host/join screen. Both devices do the same
-thing, and either side can send at any time.
+A tiny standalone messenger that links two devices directly over Bluetooth Low
+Energy. It looks like a terminal app but works like a chat app: a top bar, a
+status line, a message log, a message box and buttons. It is one small native
+Rust program with no browser, no web view, no server and no account. Both
+devices do the same thing, and either side can send at any time.
 
 **Primary target: Fedora Linux** (latest release; GNOME or Niri with DMS). The
-app is a terminal program, so it does not depend on the desktop shell. Other
+app runs inside a terminal, so it does not depend on the desktop shell. Other
 Linux systems with BlueZ work too.
 
 ## What it is
-- **One small Rust binary** (about 1.5 MB) with a terminal user interface.
+- **One small standalone Rust binary** (about 1.5 MB) with a terminal-style
+  interface. It is not a web page or a web app and needs no browser.
 - **Name from the device.** Your login user name (`USER`) is your display name.
   There is no sign-up and no profile.
 - **Equal peers.** Each device advertises itself and scans for the other at the
   same time. A random node id from the advertisement breaks the tie: the device
   with the larger id opens the connection, the other one accepts it. You never
   pick "host" or "join". Both sides can type and send images at any time.
-- **Text and images.** Text is sent as UTF-8. An image is shrunk to at most
-  112 px on its long edge and re-encoded as low-quality JPEG (first try:
-  quality 45; falls back to smaller sizes if it is still over 10 KB). In a
-  test, a 1.97 MB, 1184×880 photo became a 3.1 KB, 112×83 JPEG. The receiving
-  terminal draws it inline with coloured half-block characters, so it works in
-  any modern terminal.
-- **Terminal look.** Dark screen, green prompt, `user@nullwave ~$` input line,
-  amber system notes, cyan peer name, status bar, scrollback.
-- **No image generation.** Nullwave only sends the file you point `/img` at. It
-  never creates, downloads or edits pictures.
+- **Text and images.** Text is sent as UTF-8. Choose a PNG or JPEG picture with
+  the `[ IMG ]` button. An image is shrunk to at most 112 px on its long edge
+  and re-encoded as low-quality JPEG (first try: quality 45; falls back to
+  smaller sizes if it is still over 10 KB). In a test, a 1.97 MB, 1184×880
+  photo became a 3.1 KB, 112×83 JPEG. The receiving terminal draws it inline
+  with coloured half-block characters, so it works in any modern terminal.
+- **Messaging-app layout with a terminal look.** Dark screen, a top bar with
+  your radio address and link state, a status line (`SEARCHING`, `READY`),
+  a chat log with `YOU`, peer, `SYS` and `ERROR` rows, a `>` message box with
+  a `[ SEND ]` button, and `[ IMG ]`, `[ CLEAR ]`, `[ INFO ]` and `[ HELP ]`
+  buttons. Info, help, clear and image panels open on top of the chat with an
+  `[ X ]` close button. Mouse clicks and the keyboard both work. There are no
+  slash commands to learn.
+- **No image generation.** Nullwave only sends the picture you choose with
+  `[ IMG ]`. It never creates, downloads or edits pictures.
 
 ## Install on Fedora (one command)
 Open a terminal and run one line:
@@ -188,23 +196,47 @@ nullwave
 If you built it by hand (see [Development](#development)), run
 `./target/release/nullwave` instead.
 
-Wait a few seconds. The status line changes to `● linked to <name>` when the
-two devices find each other.
+Wait a few seconds. When the two devices find each other, the status line
+changes to `READY`, the chat name shows the other device's user name, and a
+`SYS link up with <name>` row appears.
+
+The screen works like a small chat app:
+
+- **Top bar**: `NULLWAVE`, your radio address (`nw-...`), the link state
+  (`SCANNING` or `LINKED`), and the `[ INFO ]` and `[ HELP ]` buttons.
+- **Status line**: `STATUS` (`SEARCHING`, `READY` or `RADIO ERROR`) and the
+  chat name (`NEW CHAT` or the peer's user name).
+- **Chat log**: your messages under `YOU`, the other device's messages under
+  its user name, and system or error notes under `SYS` or `ERROR`.
+- **Message box**: type after `>` and press `Enter` (or click `[ SEND ]`) to
+  send. `[ IMG ]` opens the image panel. `[ CLEAR ]` clears this chat on this
+  device.
+- **Panels**: `[ INFO ]`, `[ HELP ]`, `[ IMG ]` and `[ CLEAR ]` open small
+  panels on top of the chat. Close a panel with `Esc` or its `[ X ]` button.
 
 | Input | Action |
 | --- | --- |
-| type + `Enter` | send the text |
-| `/img <path>` | compress and send a PNG or JPEG file |
-| `/clear` | clear the chat |
-| `/help` | list commands and keys |
-| `/quit` or `Ctrl+C` | quit |
-| `PgUp` / `PgDn` | scroll the chat |
-| `Backspace`, `Delete`, `Left`, `Right`, `Home`, `End` | edit the input line |
-| `Esc` | clear the input line |
+| type + `Enter` | send the message |
+| `Tab` / `Shift+Tab` | move between the message box and the buttons |
+| `Enter` or `Space` on a button | press the focused button |
+| mouse click | press any button, or focus the message box |
+| `[ IMG ]` | open the image panel; type or paste a PNG/JPEG path, then press `Enter` or `[ SEND ]` |
+| `[ CLEAR ]` | ask before clearing the chat on this device |
+| `[ INFO ]` | device id, link state, radio state and message counts |
+| `[ HELP ]` | list controls and buttons |
+| `PgUp` / `PgDn` or mouse wheel | scroll the chat |
+| `Esc` | close a panel, or clear the message box |
+| `Ctrl+C` | quit Nullwave |
 
-If you press `Enter` while no peer is linked, the text stays in the input line
-and a note says it was not sent. Press `Esc` to clear the line, or press
-`Enter` again once a peer connects.
+In the image panel you can also drag a file into the terminal window to paste
+its path. Only the small compressed copy is sent.
+
+If you press `Enter` while no peer is linked, an `ERROR` row appears and the
+message stays in the message box. Press `Enter` again once the other device
+is found.
+
+Chats are kept in memory only and disappear when Nullwave closes. There is no
+saved history on either device.
 
 ## How the link works
 - **GATT service** `b1e5e4d2-7c3a-4f6b-9d21-5a8c3e0f4b10`
@@ -228,11 +260,11 @@ and a note says it was not sent. Press `Esc` to clear the line, or press
   other device advertises and accepts as usual.
 
 ## Images in the terminal
-Only the compressed copy is sent. It is decoded when shown and cached per
-terminal width. The picture is drawn with `▀` (upper half block): the top pixel
-is the text colour, the bottom pixel is the background colour, so one cell
-shows two pixels. Images never get larger than 56 columns x 20 rows. The
-source file stays on the sending device.
+Choose a PNG or JPEG with `[ IMG ]`. Only the compressed copy is sent. It is
+decoded when shown and cached per terminal width. The picture is drawn with
+`▀` (upper half block): the top pixel is the text colour, the bottom pixel is
+the background colour, so one cell shows two pixels. Images never get larger
+than 56 columns x 20 rows. The source file stays on the sending device.
 
 ## Platform notes
 - **Fedora / Linux**: BlueZ with `bluetoothd` running and a working system
@@ -267,7 +299,7 @@ LICENSE                           full GPL-3.0 license text
 install.sh                        installer: prebuilt binary (1.5 MB) or --from-source; --uninstall; PATH; check
 dist/nullwave-0.1.0-linux-x86_64  prebuilt x86_64 Linux binary (about 1.5 MB)
 src/main.rs                       entry point, CLI flags, terminal check, wires UI and radio
-src/app.rs                        terminal UI, input, commands, chat rendering
+src/app.rs                        terminal-style app UI: top bar, chat log, message box, panels, mouse and keys
 src/ble.rs                        Bluetooth LE: advertise, scan, connect, GATT server/client
 src/proto.rs                      packet format, fragmentation, reassembly, UUIDs
 src/image.rs                      shrink + JPEG encode, decode, half-block rendering

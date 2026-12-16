@@ -1,4 +1,5 @@
-//! Nullwave — a tiny terminal messenger that links two devices over Bluetooth Low Energy.
+//! Nullwave — a tiny standalone messenger with a terminal-style app interface.
+//! It links two devices directly over Bluetooth Low Energy.
 
 mod app;
 mod ble;
@@ -10,10 +11,12 @@ mod proto;
 
 use std::io::{IsTerminal, Write};
 
+use ratatui::crossterm::event::{DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture};
+use ratatui::crossterm::execute;
 use tokio::sync::mpsc;
 
 const HELP: &str = "\
-nullwave — a tiny terminal messenger over Bluetooth Low Energy
+nullwave — a tiny standalone messenger with a terminal-style look
 
 USAGE:
   nullwave            find the other device and start chatting
@@ -21,7 +24,8 @@ USAGE:
   nullwave --help     show this help
   nullwave --version  print the version
 
-Run it on both Linux devices. No account, no server, no root.
+Run it on both Linux devices. No browser, no web view, no account, no server, no root.
+Use the on-screen [ IMG ], [ CLEAR ], [ INFO ] and [ HELP ] buttons, or Tab and Enter.
 Primary target: Fedora Linux (GNOME, or Niri with DMS); other Linux systems with BlueZ work too.";
 
 fn main() {
@@ -66,7 +70,28 @@ fn run_app() {
 
     let mut app = app::App::new(identity, out_tx, events_rx);
     let mut terminal = ratatui::init();
+    // Keep ratatui's restore hook and turn off mouse and paste modes too, so
+    // a panic cannot leave the terminal capturing the mouse.
+    let previous_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = execute!(
+            std::io::stdout(),
+            DisableBracketedPaste,
+            DisableMouseCapture
+        );
+        previous_hook(info);
+    }));
+    let _ = execute!(
+        std::io::stdout(),
+        EnableBracketedPaste,
+        EnableMouseCapture
+    );
     let result = app::run(&mut terminal, &mut app);
+    let _ = execute!(
+        std::io::stdout(),
+        DisableBracketedPaste,
+        DisableMouseCapture
+    );
     ratatui::restore();
 
     if let Err(e) = result {
