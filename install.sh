@@ -97,25 +97,41 @@ PATH_MARKER='# Added by the Nullwave installer: put ~/.local/bin on PATH.'
 # Other lines in the file are kept as they are.
 remove_path_block() {
     rb_file="$1"
-    rb_tmp="$TMP_DIR/rc.tmp"
-    awk -v marker="$PATH_MARKER" '
-        BEGIN { skip = 0; after = 0; blanks = 0 }
-        skip {
-            if ($0 == "esac" || $0 == "end") { skip = 0; after = 1 }
+    [ -f "$rb_file" ] || return 1
+    rb_tmp=$(mktemp "${TMP_DIR:-/tmp}/nullwave-rc.XXXXXX") || return 1
+    if ! awk -v marker="$PATH_MARKER" '
+        BEGIN { inblock = 0; blanks = 0 }
+        $0 == marker { inblock = 1; blanks = 0; next }
+        inblock {
+            if ($0 == "esac" || $0 == "end") inblock = 0
             next
         }
-        after {
-            after = 0
-            if ($0 == "") next
-        }
-        $0 == marker { skip = 1; blanks = 0; next }
         $0 == "" { blanks++; next }
         {
             while (blanks > 0) { print ""; blanks-- }
             print
         }
-    ' "$rb_file" > "$rb_tmp" || return 1
-    cat "$rb_tmp" > "$rb_file" || return 1
+        END { if (inblock) exit 1 }
+    ' "$rb_file" > "$rb_tmp"; then
+        rm -f "$rb_tmp"
+        return 1
+    fi
+    # Never replace a non-empty file with empty output.
+    if [ -s "$rb_file" ] && [ ! -s "$rb_tmp" ]; then
+        rm -f "$rb_tmp"
+        return 1
+    fi
+    # The marker must be gone after a successful removal.
+    if grep -qF "$PATH_MARKER" "$rb_tmp" 2>/dev/null; then
+        rm -f "$rb_tmp"
+        return 1
+    fi
+    if ! cat "$rb_tmp" > "$rb_file"; then
+        rm -f "$rb_tmp"
+        return 1
+    fi
+    rm -f "$rb_tmp"
+    return 0
 }
 
 if [ "$MODE" = "uninstall" ]; then
@@ -169,7 +185,7 @@ fi
 ARCH=$(uname -m 2>/dev/null || true)
 if [ "$MODE" = "binary" ]; then
     case "$ARCH" in
-        x86_64|amd64)
+        x86_64)
             ;;
         *)
             die "the prebuilt binary is only for x86_64 Linux. This machine is ${ARCH:-unknown}. Re-run with --from-source to build from source (needs Rust 1.94 or newer), or see README."
