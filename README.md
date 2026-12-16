@@ -1,4 +1,4 @@
-# Bluesend
+# Nullwave
 An app that allows device 2 device communication via bluetooth so me and my friend can communicate in class even if the school wifi is down.
 
 A tiny terminal messenger that links two devices directly over Bluetooth Low
