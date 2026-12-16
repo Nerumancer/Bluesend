@@ -35,11 +35,8 @@ Open a terminal and run one line:
 curl -fsSL https://raw.githubusercontent.com/Nerumancer/Nullwave/main/install.sh | sh
 ```
 
-If you already have this folder, run the script in it instead:
-
-```sh
-./install.sh
-```
+That one line is the whole installation. You do not need to download
+anything first.
 
 The installer runs as your normal user and:
 - downloads the ready-made Nullwave binary for x86_64 Linux (about 1.5 MB);
@@ -52,8 +49,8 @@ The installer runs as your normal user and:
 It downloads and installs about **1.5 MB** in total. It does not need Rust,
 Cargo, rustup, gcc, `sudo`, or any other package. It changes nothing on the
 system: no Bluetooth settings, drivers, kernel modules, udev rules, services
-or `/etc/bluetooth` edits. For the curl command, run it again to update; for a
-local checkout, run `git pull` first, then `./install.sh`.
+or `/etc/bluetooth` edits. To update Nullwave later, run the same one-line
+command again.
 
 Open a new terminal after the install, then run `nullwave` on both devices. If
 the check says Bluetooth is off, turn it on in GNOME Settings or the DMS quick
@@ -69,10 +66,9 @@ Run this line to remove Nullwave:
 curl -fsSL https://raw.githubusercontent.com/Nerumancer/Nullwave/main/install.sh | sh -s -- --uninstall
 ```
 
-In a checkout, run `./install.sh --uninstall` instead. It removes
-`~/.local/bin/nullwave` and the PATH block the installer added to your shell
-config (bash, zsh, fish). The rest of your shell config stays as it is.
-Nullwave stores no chat history or settings, so there is nothing else to
+It removes `~/.local/bin/nullwave` and the PATH block the installer added to
+your shell config (bash, zsh, fish). The rest of your shell config stays as it
+is. Nullwave stores no chat history or settings, so there is nothing else to
 remove.
 
 ### Other CPU types and OSes (build from source)
@@ -88,12 +84,11 @@ installer can build and install Nullwave from source:
 curl -fsSL https://raw.githubusercontent.com/Nerumancer/Nullwave/main/install.sh | sh -s -- --from-source
 ```
 
-In a checkout, run `./install.sh --from-source` instead. It needs `rustc` 1.94
-or newer, Cargo and a C linker (`cc`). Install Rust first if `cargo --version`
-fails (step 1 below). The script stops with a clear message when Cargo is
-missing; it never installs Rust for you. A source build downloads about 20 MB
-of Cargo crates that use around 130 MB on disk. The normal prebuilt install
-stays at about 1.5 MB.
+It needs `rustc` 1.94 or newer, Cargo and a C linker (`cc`). Install Rust
+first if `cargo --version` fails (step 1 below). The script stops with a clear
+message when Cargo is missing; it never installs Rust for you. A source build
+downloads about 20 MB of Cargo crates that use around 130 MB on disk. The
+normal prebuilt install stays at about 1.5 MB.
 
 **Fedora or another Linux, built by hand:**
 
@@ -169,8 +164,8 @@ settings:
 
 - **No system-wide install, no background service, no root needed.** Nullwave
   is one binary. The installer downloads it into `~/.local/bin/nullwave` and
-  adds a marked PATH block to your own shell config. Run the installer with
-  `--uninstall` to remove both.
+  adds a marked PATH block to your own shell config. Use the uninstall command
+  above to remove both.
 - **The normal installer needs no root and installs no packages.** It does not
   run `dnf`, `rustup`, or `cargo`. It downloads one 1.5 MB binary and checks
   its SHA-256 before installing. The optional `--from-source` mode needs an
@@ -266,8 +261,9 @@ source file stays on the sending device.
 ## Platform notes
 - **Fedora / Linux**: BlueZ with `bluetoothd` running and a working system
   D-Bus. The prebuilt binary is for x86_64 Linux (Fedora 40 or newer); other
-  CPU types can use `./install.sh --from-source` or build by hand. No extra
-  libraries are needed to run it (the radio crate is pure Rust).
+  CPU types can use the `--from-source` install command above or build by
+  hand. No extra libraries are needed to run it (the radio crate is pure
+  Rust).
 - **Windows and macOS**: the full source is in this repository and the radio
   crate has backends for both, but Fedora is the supported target now and
   neither OS is tested. Windows: build with Cargo and a C linker (steps
@@ -305,6 +301,12 @@ src/doctor.rs                     read-only `--check` for Fedora/Linux
 ```
 
 ## Development
+Inside a clone of the repository, you can run the installer locally:
+`./install.sh` for the prebuilt binary, `./install.sh --from-source` to build
+from source, or `./install.sh --uninstall` to remove Nullwave. These commands
+are only for working on the project; the normal install is the one-line curl
+command above.
+
 ```sh
 cargo test                # protocol, image compression, identity, doctor, UI rendering
                           # (also tries real images from /home/defucker/Pictures/Memes when present)

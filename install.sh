@@ -398,8 +398,8 @@ printf '\nNext steps:\n'
 if [ "$CHECK_STATUS" -ne 0 ]; then
     printf '  1. Fix the items under "Things to check" above.\n'
     printf '  2. Open a new terminal and run: %s\n' "$RUN_CMD"
-    printf '  3. Run the same on the other device.\n'
+    printf '  3. Run the same command on the other device.\n'
 else
     printf '  1. Open a new terminal and run: %s\n' "$RUN_CMD"
-    printf '  2. Run the same on the other device.\n'
+    printf '  2. Run the same command on the other device.\n'
 fi
