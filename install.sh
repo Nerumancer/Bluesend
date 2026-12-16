@@ -116,11 +116,8 @@ remove_path_block() {
         rm -f "$rb_tmp"
         return 1
     fi
-    # Never replace a non-empty file with empty output.
-    if [ -s "$rb_file" ] && [ ! -s "$rb_tmp" ]; then
-        rm -f "$rb_tmp"
-        return 1
-    fi
+    # Empty output is valid when the block was the only content of the file.
+    # The marker check below catches any failed removal.
     # The marker must be gone after a successful removal.
     if grep -qF "$PATH_MARKER" "$rb_tmp" 2>/dev/null; then
         rm -f "$rb_tmp"
