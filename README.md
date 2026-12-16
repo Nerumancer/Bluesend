@@ -53,9 +53,7 @@ It downloads and installs about **1.5 MB** in total. It does not need Rust,
 Cargo, rustup, gcc, `sudo`, or any other package. It changes nothing on the
 system: no Bluetooth settings, drivers, kernel modules, udev rules, services
 or `/etc/bluetooth` edits. For the curl command, run it again to update; for a
-local checkout, run `git pull` first, then `./install.sh`. To remove Nullwave,
-delete `~/.local/bin/nullwave` and remove the lines marked "Added by the
-Nullwave installer" from your shell config.
+local checkout, run `git pull` first, then `./install.sh`.
 
 Open a new terminal after the install, then run `nullwave` on both devices. If
 the check says Bluetooth is off, turn it on in GNOME Settings or the DMS quick
@@ -63,6 +61,19 @@ panel.
 
 The prebuilt binary is for x86_64 Linux (Fedora 40 or newer; built against
 glibc 2.39). On another CPU type or OS, build from source below.
+
+### Uninstall (one command)
+Run this line to remove Nullwave:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Nerumancer/Nullwave/main/install.sh | sh -s -- --uninstall
+```
+
+In a checkout, run `./install.sh --uninstall` instead. It removes
+`~/.local/bin/nullwave` and the PATH block the installer added to your shell
+config (bash, zsh, fish). The rest of your shell config stays as it is.
+Nullwave stores no chat history or settings, so there is nothing else to
+remove.
 
 ### Other CPU types and OSes (build from source)
 The full source code is always in this repository:
@@ -158,8 +169,8 @@ settings:
 
 - **No system-wide install, no background service, no root needed.** Nullwave
   is one binary. The installer downloads it into `~/.local/bin/nullwave` and
-  adds a marked PATH block to your own shell config. Delete the file to remove
-  the app.
+  adds a marked PATH block to your own shell config. Run the installer with
+  `--uninstall` to remove both.
 - **The normal installer needs no root and installs no packages.** It does not
   run `dnf`, `rustup`, or `cargo`. It downloads one 1.5 MB binary and checks
   its SHA-256 before installing. The optional `--from-source` mode needs an
@@ -281,7 +292,7 @@ source file stays on the sending device.
 ## Project layout
 ```
 LICENSE                           full GPL-3.0 license text
-install.sh                        installer: prebuilt binary (1.5 MB) or --from-source, PATH, check
+install.sh                        installer: prebuilt binary (1.5 MB) or --from-source; --uninstall; PATH; check
 dist/nullwave-0.1.0-linux-x86_64  prebuilt x86_64 Linux binary (about 1.5 MB)
 src/main.rs                       entry point, CLI flags, terminal check, wires UI and radio
 src/app.rs                        terminal UI, input, commands, chat rendering

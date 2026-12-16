@@ -9,6 +9,10 @@
 #   ./install.sh --from-source
 #   curl -fsSL https://raw.githubusercontent.com/Nerumancer/Nullwave/main/install.sh | sh -s -- --from-source
 #
+# Uninstall (removes the binary and the PATH block this installer added):
+#   ./install.sh --uninstall
+#   curl -fsSL https://raw.githubusercontent.com/Nerumancer/Nullwave/main/install.sh | sh -s -- --uninstall
+#
 # What it does:
 #   1. Gets the prebuilt binary (checkout or download) or builds it from source.
 #   2. Checks the SHA-256 of a prebuilt binary before installing it.
@@ -45,16 +49,18 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 usage() {
     printf '%s\n' \
-        "Usage: install.sh [--from-source]" \
+        "Usage: install.sh [--from-source | --uninstall]" \
         "" \
         "With no option, install the prebuilt x86_64 Linux binary (about 1.5 MB; no Rust needed)." \
         "  --from-source   build and install from source with Cargo (any Linux CPU; needs Rust 1.94+)" \
+        "  --uninstall     remove Nullwave and the PATH block the installer added" \
         "  -h, --help      show this help"
 }
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --from-source|--source) MODE="source" ;;
+        --uninstall|--remove) MODE="uninstall" ;;
         -h|--help) usage; exit 0 ;;
         *)
             printf 'nullwave installer: error: unknown option: %s\n\n' "$1" >&2
@@ -84,6 +90,74 @@ download() {
         die "curl or wget is needed to download the Nullwave files."
     fi
 }
+
+PATH_MARKER='# Added by the Nullwave installer: put ~/.local/bin on PATH.'
+
+# Remove the PATH block that the installer added to a shell config file.
+# Other lines in the file are kept as they are.
+remove_path_block() {
+    rb_file="$1"
+    rb_tmp="$TMP_DIR/rc.tmp"
+    awk -v marker="$PATH_MARKER" '
+        BEGIN { skip = 0; after = 0; blanks = 0 }
+        skip {
+            if ($0 == "esac" || $0 == "end") { skip = 0; after = 1 }
+            next
+        }
+        after {
+            after = 0
+            if ($0 == "") next
+        }
+        $0 == marker { skip = 1; blanks = 0; next }
+        $0 == "" { blanks++; next }
+        {
+            while (blanks > 0) { print ""; blanks-- }
+            print
+        }
+    ' "$rb_file" > "$rb_tmp" || return 1
+    cat "$rb_tmp" > "$rb_file" || return 1
+}
+
+if [ "$MODE" = "uninstall" ]; then
+    TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nullwave-uninstall.XXXXXX") || die "could not create a temporary folder"
+    REMOVED_SOMETHING=0
+
+    if [ -e "$BIN_DIR/nullwave" ]; then
+        rm -f "$BIN_DIR/nullwave" || die "could not remove $BIN_DIR/nullwave"
+        info "Removed $BIN_DIR/nullwave"
+        REMOVED_SOMETHING=1
+    fi
+    rmdir "$BIN_DIR" 2>/dev/null || true
+
+    case "${XDG_CONFIG_HOME:-}" in
+        /*) CONFIG_HOME="$XDG_CONFIG_HOME" ;;
+        *) CONFIG_HOME="$HOME_DIR/.config" ;;
+    esac
+    case "${ZDOTDIR:-}" in
+        /*) ZSH_RC="$ZDOTDIR/.zshrc" ;;
+        *) ZSH_RC="$HOME_DIR/.zshrc" ;;
+    esac
+    FISH_RC="$CONFIG_HOME/fish/config.fish"
+
+    for rc_file in "$HOME_DIR/.bashrc" "$HOME_DIR/.bash_profile" "$HOME_DIR/.bash_login" "$HOME_DIR/.profile" "$ZSH_RC" "$FISH_RC"; do
+        if [ -f "$rc_file" ] && grep -qF "$PATH_MARKER" "$rc_file" 2>/dev/null; then
+            if remove_path_block "$rc_file"; then
+                info "Removed the PATH block from $rc_file"
+                REMOVED_SOMETHING=1
+            else
+                warn "could not update $rc_file; remove the block under \"$PATH_MARKER\" yourself."
+            fi
+        fi
+    done
+
+    printf '\n'
+    if [ "$REMOVED_SOMETHING" -eq 0 ]; then
+        info "Nullwave was not installed for this user; nothing to remove."
+    else
+        info "Nullwave is uninstalled. Open a new terminal to refresh PATH."
+    fi
+    exit 0
+fi
 
 if [ "$(uname -s 2>/dev/null || true)" != "Linux" ]; then
     if [ "$MODE" = "source" ]; then
