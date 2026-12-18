@@ -10,7 +10,9 @@ the same thing, and either side can send at any time.
 
 **Primary target: Fedora Linux** (latest release; GNOME or Niri with DMS). It
 needs the GTK 4.12 or newer runtime, which Fedora Workstation already has.
-Wayland and X11 both work.
+Wayland and X11 both work. A macOS port has started at the source level, but
+there is no macOS build or `.app` bundle yet. See
+[macOS port (in progress)](#macos-port-in-progress).
 
 ## What it is
 - **One small standalone Rust binary** (about 1.4 MB) with a native GTK 4
@@ -133,16 +135,119 @@ one-command installer works as-is because it only writes to your home folder.
 For a source build, use a Toolbox or Distrobox container with the packages
 above instead of layering packages on the host.
 
-**Windows and macOS:** Nullwave targets Linux with GTK 4 and BlueZ. Other
-systems are not supported or tested.
+**Windows:** not supported or tested. Nullwave uses GTK 4 and BlueZ directly.
+
+**macOS (port in progress):** there is no macOS build, installer or `.app`
+bundle yet, and nothing in this repository has been built or tested on a Mac.
+The source now keeps BlueZ, `/proc` and desktop-entry code behind Linux-only
+checks so a macOS build can start. See
+[macOS port (in progress)](#macos-port-in-progress) for the notes and the open
+Mac tasks.
+
+### macOS port (in progress)
+There is **no macOS build yet**: no `.app`, no prebuilt binary for Apple
+Silicon (`aarch64-apple-darwin`) or Intel (`x86_64-apple-darwin`), and no
+installer. The source is only prepared for a macOS build; it has not been
+compiled or run on a Mac. `install.sh` stops on macOS.
+
+**What is prepared**
+- The BlueZ, `/proc` and `/sys` code in `--check`, the BlueZ error hints in
+  the radio code, and the freedesktop launcher (`--install-desktop`) sit
+  behind Linux-only checks. On macOS, `nullwave --check` prints basic
+  platform, display and GTK facts, and `--install-desktop` /
+  `--uninstall-desktop` explain that they are Linux-only (exit status 1).
+- The radio layer is unchanged: the `webbluetooth` crate talks to Apple's
+  CoreBluetooth on macOS instead of BlueZ. The crate supports macOS on both
+  Apple Silicon and Intel, for scanning and connecting, and for advertising
+  with a GATT server.
+- What was checked on the Linux build machine: the macOS branches of `ble.rs`,
+  `desktop.rs` and `doctor.rs` type-check for `aarch64-apple-darwin` and
+  `x86_64-apple-darwin` (the radio files use the real `webbluetooth` Apple
+  backend; GTK is stubbed for `doctor.rs`), and all 37 Linux tests pass.
+  Nothing was linked, built with real GTK or run on macOS yet.
+
+**Bluetooth notes (macOS)**
+- macOS has no BlueZ, `bluetoothd`, rfkill or system D-Bus. The first time
+  Nullwave uses the radio, macOS asks for Bluetooth permission. Allow it in
+  **System Settings → Privacy & Security → Bluetooth**.
+- The app needs `NSBluetoothAlwaysUsageDescription` in its `Info.plist` (for a
+  `.app` bundle) or built into the binary (for a plain command-line build).
+  Without it, macOS can stop the app or deny the request. For a command-line
+  binary, the permission prompt belongs to the program that starts it
+  (Terminal, iTerm, an IDE), so that program also needs Bluetooth access.
+- Apple's advertisement holds only the device name and service UUIDs, in a
+  28-byte budget. The Nullwave name is 19 bytes (`nw-` plus 16 hex digits) and
+  the service UUID is 16 bytes, so the UUID can move to the overflow area.
+  Apple devices that ask for the UUID still see it; other scanners may miss
+  it. Discovery must be tested between a Mac and a Linux device.
+- Apple has no advertising interval setting. Nullwave's interval preference is
+  ignored on macOS, and the radio advertises quickly while the app is in the
+  foreground. Keep Nullwave in the foreground during a link.
+- The link is Bluetooth Low Energy only. Nullwave does not pair or bond
+  devices on any system, including macOS.
+
+**GTK notes (macOS)**
+- GTK 4 is not bundled. Install it with Homebrew (`brew install gtk4
+  pkgconf`); Nullwave loads those libraries at run time, so keep the Homebrew
+  package installed.
+- Build with the Homebrew GTK 4 files:
+  `export PKG_CONFIG_PATH="$(brew --prefix)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"`.
+  GTK 4.12 or newer is needed.
+- A build needs Xcode Command Line Tools (`xcode-select --install`, for `cc`
+  and the macOS SDK) and Rust 1.94 or newer. The iOS SDK is not needed for a
+  Mac build; this port is for macOS only.
+- There is no `.app` bundle, `Info.plist` or `.icns` icon yet.
+  `assets/icon.svg` and `assets/icon-256.png` are the icon sources.
+
+**Build attempt on a Mac (not tested yet)**
+```sh
+xcode-select --install                  # if the command line tools are missing
+brew install gtk4 pkgconf
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust 1.94+
+git clone https://github.com/Nerumancer/Nullwave.git
+cd Nullwave
+export PKG_CONFIG_PATH="$(brew --prefix)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+cargo build --release --locked          # builds for this Mac's CPU (arm64 or x86_64)
+./target/release/nullwave --check       # basic check only on macOS
+./target/release/nullwave               # for now, start it from a terminal
+```
+
+**What still needs a real Mac (not done here)**
+1. **Build both CPU types** with Rust 1.94+ and Homebrew GTK 4:
+   `aarch64-apple-darwin` (Apple Silicon) and `x86_64-apple-darwin` (Intel),
+   for example `rustup target add aarch64-apple-darwin x86_64-apple-darwin`
+   then `cargo build --release --locked --target aarch64-apple-darwin` and
+   `--target x86_64-apple-darwin`. The Linux machine used for the current code
+   cannot build or link a macOS binary.
+2. **Run `cargo test` on macOS** and fix any compile or test failure. The
+   Linux-only doctor and desktop-entry tests are skipped on macOS.
+3. **Make the `.app` bundle**: `Info.plist` with the bundle id and
+   `NSBluetoothAlwaysUsageDescription`, the icon as `.icns`, and a macOS
+   install and uninstall path (for example `~/Applications/Nullwave.app`).
+   Today `--install-desktop` only prints a Linux-only note.
+4. **Check the window by hand on a real Mac**: GTK on the Quartz backend, the
+   embedded PNG logo and CSS, the dark title bar, the Dock icon, the app menu,
+   the file picker, drag and drop, HiDPI screens, and the quit shortcut
+   (`Ctrl+Q` today; Mac users expect Command-Q).
+5. **Check Bluetooth on real Macs**: does the permission prompt appear and
+   does the radio start? Test Mac ↔ Linux and Mac ↔ Mac, on Apple Silicon and
+   Intel: text, images, reconnect, and the scan-only fallback. Also check
+   whether the Linux side can find the Mac (28-byte advertisement limit above).
+6. **Decide on distribution.** Running a self-built copy on your own Mac needs
+   no Apple Developer account. To give a build to other people, you need code
+   signing and notarization, which need the paid Apple Developer Program.
+7. **Update this README** with the tested commands, download size and a
+   one-line macOS install and uninstall once the first Mac build works.
 
 ### Check before you run
-`nullwave --check` reads `/etc/os-release`, the kernel version, the desktop
-and session variables, the display variables (`WAYLAND_DISPLAY` / `DISPLAY`),
-the GTK version loaded from the system, `/sys/class/bluetooth`,
+On Linux, `nullwave --check` reads `/etc/os-release`, the kernel version, the
+desktop and session variables, the display variables (`WAYLAND_DISPLAY` /
+`DISPLAY`), the GTK version loaded from the system, `/sys/class/bluetooth`,
 `/sys/class/rfkill`, and asks BlueZ over the system D-Bus one question: is a
 powered adapter there? It prints hints and exits with status 1 if something
-needs attention. It writes no files and opens no window.
+needs attention. It writes no files and opens no window. On macOS it only
+prints basic platform, display and GTK facts and exits 0; it does not ask
+CoreBluetooth.
 
 ### GNOME and Niri + DMS
 - **GNOME**: turn Bluetooth on in Settings → Bluetooth. Start Nullwave from
@@ -299,8 +404,11 @@ the sending device.
   `--from-source` install command above or build by hand (see
   [Development](#development)). It uses the standard GTK 4 libraries from
   your distribution (`gtk4` on Fedora); the radio code is Rust only.
-- **Windows and macOS**: not supported or tested. Nullwave uses GTK 4 and
-  Linux BlueZ directly.
+- **macOS (port in progress)**: no prebuilt app and not built or tested on a
+  Mac yet. It needs GTK 4 from Homebrew, Apple CoreBluetooth instead of BlueZ,
+  and an `.app` bundle with `NSBluetoothAlwaysUsageDescription`. See
+  [macOS port (in progress)](#macos-port-in-progress).
+- **Windows**: not supported or tested.
 
 ## Limits
 - **Not yet tested on real Bluetooth radios.** The cloud machine used for this
@@ -311,6 +419,9 @@ the sending device.
   (GTK 4.14) with scripted mouse and keyboard input. It has not been tried by
   hand on a physical GNOME desktop or on Niri + DMS yet. The prebuilt binary
   needs GTK 4.12 or newer at runtime.
+- **macOS is untested.** There is no macOS build, `.app` bundle or installer
+  yet; the port has started at the source level only. See
+  [macOS port (in progress)](#macos-port-in-progress).
 - BLE is for small, chat-sized data. A few KB image is fine; large files are
   not. Link speed depends on the two adapters (typically tens of KB/s).
 - **No end-to-end encryption yet.** There are no accounts and no server, but
@@ -330,13 +441,13 @@ assets/style.css                  dark terminal-style window theme
 src/main.rs                       entry point and command-line flags
 src/gui.rs                        GTK 4 window: top bar, chat log, message box, panels, file picker, drag and drop
 src/app.rs                        chat state and formatting (no widgets; unit tested)
-src/desktop.rs                    app-menu entry and icon install/uninstall (--install-desktop, --uninstall-desktop)
-src/ble.rs                        Bluetooth LE: advertise, scan, connect, GATT server/client
+src/desktop.rs                    Linux app-menu entry and icon install/uninstall; a Linux-only note on other systems
+src/ble.rs                        Bluetooth LE: advertise, scan, connect, GATT server/client (BlueZ on Linux, CoreBluetooth on macOS)
 src/proto.rs                      packet format, fragmentation, reassembly, UUIDs
 src/image.rs                      shrink + JPEG encode, decode to pixels for the window
 src/identity.rs                   device user name, node id, advertisement name, tie-break
 src/link.rs                       events and commands between the window and the radio worker
-src/doctor.rs                     read-only `--check` for Linux, BlueZ, display and GTK
+src/doctor.rs                     read-only `--check`: full Linux/BlueZ check; basic platform check on macOS
 ```
 
 ## Development

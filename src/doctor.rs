@@ -1,20 +1,30 @@
-//! Read-only environment check for Linux/Fedora: `nullwave --check`.
+//! Read-only environment check: `nullwave --check`.
 //!
-//! It reads a few files under /proc and /sys and asks BlueZ over the system
-//! D-Bus whether a radio is usable. It never writes files, loads kernel
-//! modules, changes drivers, or edits system settings.
+//! On Linux it reads a few files under /proc and /sys and asks BlueZ over the
+//! system D-Bus whether a radio is usable. On other systems (macOS) it prints
+//! basic platform, display and GTK facts only; there is no BlueZ or /proc
+//! check there. It never writes files, loads kernel modules, changes drivers,
+//! or edits system settings.
 
 use std::fmt::Write as _;
-use std::fs;
 use std::io::Write as _;
-use std::path::Path;
-use std::time::Duration;
 
 use gtk4 as gtk;
+
+#[cfg(target_os = "linux")]
+use std::fs;
+#[cfg(target_os = "linux")]
+use std::path::Path;
+#[cfg(target_os = "linux")]
+use std::time::Duration;
+#[cfg(target_os = "linux")]
 use webbluetooth::{Availability, Bluetooth};
 
+#[cfg(target_os = "linux")]
 const BLUETOOTH_DIR: &str = "/sys/class/bluetooth";
+#[cfg(target_os = "linux")]
 const RFKILL_DIR: &str = "/sys/class/rfkill";
+#[cfg(target_os = "linux")]
 const DEFAULT_SYSTEM_BUS: &str = "/var/run/dbus/system_bus_socket";
 
 macro_rules! say {
@@ -26,6 +36,7 @@ macro_rules! say {
     }};
 }
 
+#[cfg(target_os = "linux")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RfkillEntry {
     name: String,
@@ -34,6 +45,7 @@ struct RfkillEntry {
 }
 
 /// What BlueZ says about the radio, separate from any English error text.
+#[cfg(target_os = "linux")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RadioState {
     Ready,
@@ -71,8 +83,7 @@ fn build_report() -> (String, i32) {
     );
 
     let os = read_os_name().unwrap_or_else(|| "unknown".into());
-    let kernel =
-        read_trim(Path::new("/proc/sys/kernel/osrelease")).unwrap_or_else(|| "unknown".into());
+    let kernel = kernel_version().unwrap_or_else(|| "unknown".into());
     let session = describe_session();
     let (display, has_display) = describe_display();
     let gtk_version = format!(
@@ -90,15 +101,23 @@ fn build_report() -> (String, i32) {
     say!(out, "  GTK:          {gtk_version} (needs 4.12 or newer)");
     say!(out);
 
-    if !cfg!(target_os = "linux") {
-        say!(out, "Bluetooth (Linux / BlueZ)");
-        say!(
-            out,
-            "  This check covers Linux (Fedora). See the platform notes in README for other systems."
-        );
-        return (out, 0);
-    }
+    let code = {
+        #[cfg(target_os = "linux")]
+        {
+            linux_report(&mut out, has_display)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            other_platform_report(&mut out, has_display)
+        }
+    };
+    (out, code)
+}
 
+/// Full check for Linux: BlueZ over the system D-Bus, `/sys` adapters and
+/// rfkill switches, plus display hints.
+#[cfg(target_os = "linux")]
+fn linux_report(out: &mut String, has_display: bool) -> i32 {
     let mut hints: Vec<String> = Vec::new();
 
     let adapters = list_dir_names(Path::new(BLUETOOTH_DIR));
@@ -214,7 +233,7 @@ fn build_report() -> (String, i32) {
             out,
             "Result: OK — Bluetooth looks ready. Start `nullwave` on both devices."
         );
-        (out, 0)
+        0
     } else {
         say!(out, "Things to check:");
         for (index, hint) in hints.iter().enumerate() {
@@ -222,10 +241,98 @@ fn build_report() -> (String, i32) {
         }
         say!(out);
         say!(out, "Result: not ready yet (see above).");
-        (out, 1)
+        1
     }
 }
 
+/// Basic report for macOS and other non-Linux systems. There is no BlueZ,
+/// `/proc` or system D-Bus here, so Bluetooth is not checked; the macOS notes
+/// in README list what still needs a real Mac.
+#[cfg(not(target_os = "linux"))]
+fn other_platform_report(out: &mut String, has_display: bool) -> i32 {
+    let mut hints: Vec<String> = Vec::new();
+
+    if cfg!(target_os = "macos") {
+        say!(out, "Bluetooth (macOS / CoreBluetooth)");
+        say!(
+            out,
+            "  Checked:      no — this command reads Linux BlueZ state only"
+        );
+        say!(
+            out,
+            "  At run time:  Nullwave uses Apple's CoreBluetooth; macOS asks for permission on first start"
+        );
+        say!(
+            out,
+            "  Permission:   System Settings → Privacy & Security → Bluetooth (allow Nullwave or the terminal that starts it)"
+        );
+        say!(
+            out,
+            "  GTK:          comes from Homebrew (brew install gtk4); it is not bundled with Nullwave"
+        );
+        say!(
+            out,
+            "  Status:       the macOS build path is started, but it has not been built or tested on a Mac yet"
+        );
+    } else {
+        say!(out, "Platform check");
+        say!(
+            out,
+            "  Not checked:  Bluetooth checks exist for Linux (BlueZ) and macOS (CoreBluetooth) only"
+        );
+    }
+    say!(out);
+
+    if !has_display {
+        hints.push(
+            "No graphical display was found. Start Nullwave from a desktop session; a text console or SSH session cannot open the window."
+                .into(),
+        );
+    }
+
+    if hints.is_empty() {
+        say!(
+            out,
+            "Result: basic checks only — Bluetooth is not checked on this platform."
+        );
+        0
+    } else {
+        say!(out, "Things to check:");
+        for (index, hint) in hints.iter().enumerate() {
+            say!(out, "  {}. {hint}", index + 1);
+        }
+        say!(out);
+        say!(out, "Result: not ready yet (see above).");
+        1
+    }
+}
+
+/// Linux kernel release, read from `/proc` (Linux only).
+#[cfg(target_os = "linux")]
+fn kernel_version() -> Option<String> {
+    read_trim(Path::new("/proc/sys/kernel/osrelease"))
+}
+
+/// Kernel release from `uname -r` (Darwin kernel on macOS).
+#[cfg(not(target_os = "linux"))]
+fn kernel_version() -> Option<String> {
+    let output = std::process::Command::new("uname")
+        .arg("-r")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(output.stdout).ok()?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn check_radio() -> RadioState {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -256,6 +363,7 @@ fn check_radio() -> RadioState {
 
 /// True when the system D-Bus socket appears to exist. The Bluetooth crate
 /// reports both "no bus" and "BlueZ said no" as an authorization error.
+#[cfg(target_os = "linux")]
 fn system_bus_reachable() -> bool {
     if let Ok(address) = std::env::var("DBUS_SYSTEM_BUS_ADDRESS") {
         let mut checked_any = false;
@@ -274,6 +382,7 @@ fn system_bus_reachable() -> bool {
     Path::new(DEFAULT_SYSTEM_BUS).exists()
 }
 
+#[cfg(target_os = "linux")]
 fn read_trim(path: &Path) -> Option<String> {
     fs::read_to_string(path)
         .ok()
@@ -281,6 +390,7 @@ fn read_trim(path: &Path) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
+#[cfg(target_os = "linux")]
 fn parse_os_release(text: &str) -> Option<String> {
     for line in text.lines() {
         if let Some(value) = line.strip_prefix("PRETTY_NAME=") {
@@ -293,6 +403,8 @@ fn parse_os_release(text: &str) -> Option<String> {
     None
 }
 
+/// Linux distribution name from `/etc/os-release` (Linux only).
+#[cfg(target_os = "linux")]
 fn read_os_name() -> Option<String> {
     for path in ["/etc/os-release", "/usr/lib/os-release"] {
         if let Ok(text) = fs::read_to_string(path) {
@@ -304,6 +416,31 @@ fn read_os_name() -> Option<String> {
     None
 }
 
+/// macOS product name and version from `sw_vers`.
+#[cfg(target_os = "macos")]
+fn read_os_name() -> Option<String> {
+    let output = std::process::Command::new("sw_vers")
+        .arg("-productVersion")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8(output.stdout).ok()?;
+    let version = text.trim();
+    if version.is_empty() {
+        Some("macOS".into())
+    } else {
+        Some(format!("macOS {version}"))
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn read_os_name() -> Option<String> {
+    None
+}
+
+#[cfg(target_os = "linux")]
 fn list_dir_names(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = match fs::read_dir(dir) {
         Ok(entries) => entries
@@ -317,6 +454,7 @@ fn list_dir_names(dir: &Path) -> Vec<String> {
 }
 
 /// Read Bluetooth switches from an rfkill class directory (normally /sys/class/rfkill).
+#[cfg(target_os = "linux")]
 fn scan_rfkill(dir: &Path) -> Vec<RfkillEntry> {
     let mut out = Vec::new();
     let entries = match fs::read_dir(dir) {
@@ -338,6 +476,7 @@ fn scan_rfkill(dir: &Path) -> Vec<RfkillEntry> {
     out
 }
 
+#[cfg(target_os = "linux")]
 fn describe_session() -> String {
     let desktop = std::env::var("XDG_CURRENT_DESKTOP")
         .ok()
@@ -364,7 +503,17 @@ fn describe_session() -> String {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
+fn describe_session() -> String {
+    if cfg!(target_os = "macos") {
+        "Aqua (macOS)".into()
+    } else {
+        "unknown (not checked on this system)".into()
+    }
+}
+
 /// Describe the graphical display that Nullwave can open its window on.
+#[cfg(target_os = "linux")]
 fn describe_display() -> (String, bool) {
     let session_type = std::env::var("XDG_SESSION_TYPE").ok();
     let wayland = std::env::var("WAYLAND_DISPLAY").ok();
@@ -376,6 +525,19 @@ fn describe_display() -> (String, bool) {
     )
 }
 
+#[cfg(not(target_os = "linux"))]
+fn describe_display() -> (String, bool) {
+    if cfg!(target_os = "macos") {
+        (
+            "Quartz window server (macOS; WAYLAND_DISPLAY and DISPLAY are not used)".into(),
+            true,
+        )
+    } else {
+        ("unknown (not checked on this system)".into(), false)
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn describe_display_env(
     session_type: Option<&str>,
     wayland: Option<&str>,
@@ -401,7 +563,7 @@ fn describe_display_env(
     (parts.join(", "), has_display)
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 

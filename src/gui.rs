@@ -62,7 +62,7 @@ pub fn run() -> i32 {
     if let Err(error) = gtk::init() {
         eprintln!("nullwave: cannot open a desktop window: {error}");
         eprintln!(
-            "Start nullwave from a desktop session (X11 or Wayland); `nullwave --check` checks the setup without a window."
+            "Start nullwave from a desktop session; `nullwave --check` checks the setup without a window."
         );
         return 1;
     }

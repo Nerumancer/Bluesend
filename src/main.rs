@@ -19,13 +19,16 @@ nullwave — a tiny standalone desktop messenger over Bluetooth Low Energy
 USAGE:
   nullwave                    open the Nullwave window
   nullwave --check            read-only check of Bluetooth, GTK and the desktop session
-  nullwave --install-desktop  add the app icon and menu entry for this user
-  nullwave --uninstall-desktop remove the app icon and menu entry
+                              (full check on Linux; basic platform check on macOS)
+  nullwave --install-desktop  add the app icon and menu entry for this user (Linux)
+  nullwave --uninstall-desktop remove the app icon and menu entry (Linux)
   nullwave --help             show this help
   nullwave --version          print the version
 
-Run it on both Linux devices. No browser, no web view, no account, no server, no root.
-Primary target: Fedora Linux (GNOME, or Niri with DMS); needs GTK 4.12 or newer.";
+Run it on both devices. No browser, no web view, no account, no server, no root.
+Primary target: Fedora Linux (GNOME, or Niri with DMS); needs GTK 4.12 or newer.
+macOS: the port has started (GTK 4 from Homebrew, Apple CoreBluetooth); there is no
+prebuilt macOS app yet, and the macOS build is not tested. See README.";
 
 fn main() {
     let mut args = std::env::args().skip(1);

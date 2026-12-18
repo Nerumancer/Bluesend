@@ -38,7 +38,7 @@
 set -eu
 
 BINARY_NAME="nullwave-0.1.0-linux-x86_64"
-BINARY_SHA256="c111e4f83d0dfc5619060bf99cb6f3f1de0a329e1769d10995ba18d857196dc5"
+BINARY_SHA256="dd4f899066a49563ef812204cfec272c40131d34b81eb9428f15d7d8defd1d3d"
 DEFAULT_BINARY_URL="https://raw.githubusercontent.com/Nerumancer/Nullwave/main/dist/$BINARY_NAME"
 DEFAULT_SOURCE_URL="https://github.com/Nerumancer/Nullwave/archive/refs/heads/main.tar.gz"
 HOME_DIR="${HOME:?HOME is not set}"
@@ -209,9 +209,9 @@ fi
 
 if [ "$(uname -s 2>/dev/null || true)" != "Linux" ]; then
     if [ "$MODE" = "source" ]; then
-        die "the source installer supports Linux. On macOS or Windows, build from source with Cargo (see README)."
+        die "the source installer supports Linux only. On macOS or Windows, see the platform notes in README and build by hand."
     fi
-    die "Nullwave runs on Linux (Fedora first). This system is not Linux. For other systems, build from source (see README)."
+    die "Nullwave runs on Linux (Fedora first). This system is not Linux. On macOS, see the macOS port notes in README; on other systems, build by hand (see README)."
 fi
 
 ARCH=$(uname -m 2>/dev/null || true)

@@ -1,24 +1,37 @@
 //! Desktop launcher and app icon installation for the current user.
 //!
-//! `nullwave --install-desktop` writes a `.desktop` entry and the Nullwave
-//! icons under `~/.local/share` (or `$XDG_DATA_HOME`). `--uninstall-desktop`
-//! removes those files again. Nothing outside the user's data folder is
-//! touched.
+//! On Linux, `nullwave --install-desktop` writes a `.desktop` entry and the
+//! Nullwave icons under `~/.local/share` (or `$XDG_DATA_HOME`), and
+//! `--uninstall-desktop` removes those files again. Nothing outside the user's
+//! data folder is touched. Other systems (macOS, Windows) have no freedesktop
+//! launcher; there the two commands print a short note and exit with status 1.
+//! A macOS `.app` bundle is still to do.
 
+#[cfg(target_os = "linux")]
 use std::fs;
+#[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
 use std::process::Command;
 
 /// Application id, desktop file name and icon theme name.
 pub const APP_ID: &str = "io.github.nerumancer.Nullwave";
+
+#[cfg(target_os = "linux")]
 const DESKTOP_FILE: &str = "io.github.nerumancer.Nullwave.desktop";
 
+#[cfg(target_os = "linux")]
 const ICON_SVG: &str = include_str!("../assets/icon.svg");
+#[cfg(target_os = "linux")]
 const ICON_256: &[u8] = include_bytes!("../assets/icon-256.png");
+#[cfg(target_os = "linux")]
 const ICON_128: &[u8] = include_bytes!("../assets/icon-128.png");
+#[cfg(target_os = "linux")]
 const ICON_64: &[u8] = include_bytes!("../assets/icon-64.png");
+#[cfg(target_os = "linux")]
 const ICON_48: &[u8] = include_bytes!("../assets/icon-48.png");
 
+#[cfg(target_os = "linux")]
 pub fn data_home() -> PathBuf {
     match std::env::var("XDG_DATA_HOME") {
         Ok(value) if value.starts_with('/') => PathBuf::from(value),
@@ -30,6 +43,7 @@ pub fn data_home() -> PathBuf {
 }
 
 /// Quote a program path for the `Exec=` line of a desktop entry.
+#[cfg(target_os = "linux")]
 fn quote_exec(path: &str) -> String {
     let escaped = path
         .replace('\\', "\\\\")
@@ -38,6 +52,7 @@ fn quote_exec(path: &str) -> String {
     format!("\"{escaped}\"")
 }
 
+#[cfg(target_os = "linux")]
 pub fn desktop_entry(exec: &str) -> String {
     format!(
         "[Desktop Entry]\n\
@@ -56,11 +71,13 @@ StartupNotify=true\n",
     )
 }
 
+#[cfg(target_os = "linux")]
 pub fn desktop_file_path(data: &Path) -> PathBuf {
     data.join("applications").join(DESKTOP_FILE)
 }
 
 /// Icon files as (relative path under the data folder, bytes).
+#[cfg(target_os = "linux")]
 fn icon_files() -> Vec<(PathBuf, &'static [u8])> {
     let mut files = Vec::new();
     let mut push = |dir: &str, name: String, bytes: &'static [u8]| {
@@ -80,6 +97,7 @@ fn icon_files() -> Vec<(PathBuf, &'static [u8])> {
     files
 }
 
+#[cfg(target_os = "linux")]
 fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
@@ -89,6 +107,7 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Install the launcher entry and icons into `data` (a user data folder).
+#[cfg(target_os = "linux")]
 pub fn install_into(data: &Path, exec: &str) -> Result<Vec<PathBuf>, String> {
     let mut written = Vec::new();
     let entry_path = desktop_file_path(data);
@@ -104,6 +123,7 @@ pub fn install_into(data: &Path, exec: &str) -> Result<Vec<PathBuf>, String> {
 }
 
 /// Remove the launcher entry and icons from `data`. Returns the files removed.
+#[cfg(target_os = "linux")]
 pub fn uninstall_from(data: &Path) -> Result<Vec<PathBuf>, String> {
     let mut removed = Vec::new();
     let entry_path = desktop_file_path(data);
@@ -136,6 +156,7 @@ pub fn uninstall_from(data: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 /// Best-effort icon cache refresh for desktop shells that use one.
+#[cfg(target_os = "linux")]
 fn refresh_caches(data: &Path) {
     let icon_root = data.join("icons/hicolor");
     if icon_root.is_dir() {
@@ -155,7 +176,8 @@ fn refresh_caches(data: &Path) {
     }
 }
 
-/// Entry point for `nullwave --install-desktop`.
+/// Entry point for `nullwave --install-desktop` on Linux.
+#[cfg(target_os = "linux")]
 pub fn install_cli() -> i32 {
     let exec = match std::env::current_exe() {
         Ok(path) => path.to_string_lossy().into_owned(),
@@ -180,7 +202,8 @@ pub fn install_cli() -> i32 {
     }
 }
 
-/// Entry point for `nullwave --uninstall-desktop`.
+/// Entry point for `nullwave --uninstall-desktop` on Linux.
+#[cfg(target_os = "linux")]
 pub fn uninstall_cli() -> i32 {
     let data = data_home();
     match uninstall_from(&data) {
@@ -205,7 +228,25 @@ pub fn uninstall_cli() -> i32 {
     }
 }
 
-#[cfg(test)]
+/// Entry point for `nullwave --install-desktop` on non-Linux systems.
+#[cfg(not(target_os = "linux"))]
+pub fn install_cli() -> i32 {
+    eprintln!(
+        "nullwave: --install-desktop adds a Linux desktop entry and icons. This system is not Linux; on macOS, start Nullwave from an app bundle (see the macOS notes in README)."
+    );
+    1
+}
+
+/// Entry point for `nullwave --uninstall-desktop` on non-Linux systems.
+#[cfg(not(target_os = "linux"))]
+pub fn uninstall_cli() -> i32 {
+    eprintln!(
+        "nullwave: --uninstall-desktop removes a Linux desktop entry and icons. This system is not Linux; there is nothing to remove."
+    );
+    1
+}
+
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 

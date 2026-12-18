@@ -8,6 +8,10 @@
 //! connects and the other one accepts. Once connected, the two directions are
 //! symmetric for the user: the connecting side writes the RX characteristic,
 //! the advertising side notifies the TX characteristic.
+//!
+//! The link logic is the same on Linux and macOS. The `webbluetooth` crate
+//! uses BlueZ on Linux and Apple's CoreBluetooth on macOS (both scanning and
+//! the advertising/GATT server side). Only the error hints differ.
 
 use std::time::{Duration, Instant};
 
@@ -35,6 +39,17 @@ const HEARTBEAT: Duration = Duration::from_secs(2);
 const PEER_TIMEOUT: Duration = Duration::from_secs(9);
 /// Small pause between notifications so slower stacks do not drop them.
 const NOTIFY_GAP: Duration = Duration::from_millis(10);
+
+/// Shown when the local Bluetooth stack does not answer at all.
+#[cfg(target_os = "linux")]
+const RADIO_NO_ANSWER: &str =
+    "Bluetooth is not answering (is bluetoothd running and an adapter present?)";
+#[cfg(target_os = "macos")]
+const RADIO_NO_ANSWER: &str =
+    "Bluetooth is not answering (is Bluetooth turned on and allowed for Nullwave?)";
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+const RADIO_NO_ANSWER: &str =
+    "Bluetooth is not answering (is a Bluetooth Low Energy adapter present?)";
 
 /// Start the radio worker on its own thread.
 pub fn spawn(
@@ -141,10 +156,7 @@ async fn run(
                 continue;
             }
             Err(_) => {
-                send_status(
-                    &events,
-                    "Bluetooth is not answering (is bluetoothd running and an adapter present?)",
-                );
+                send_status(&events, RADIO_NO_ANSWER);
                 if sleep_or_shutdown(Duration::from_secs(3), &mut outgoing).await {
                     return;
                 }
@@ -153,8 +165,9 @@ async fn run(
         }
 
         // Try to publish our own GATT service and prepare an advertisement.
-        // If either fails (for example BlueZ refuses the peripheral role), do
-        // not stop: keep going in scan-only mode and connect to the peer.
+        // If either fails (for example BlueZ or CoreBluetooth refuses the
+        // peripheral role), do not stop: keep going in scan-only mode and
+        // connect to the peer.
         let (peripheral, mut requests) = Peripheral::new();
         let mut tx_char: Option<PublishedCharacteristic> = None;
         let mut advertising: Option<Advertising> = None;
@@ -166,6 +179,8 @@ async fn run(
                 .characteristic(Characteristic::new(TX_UUID)?.notify()))
         })();
         let adv = (|| -> webbluetooth::Result<Advertising> {
+            // Apple has no advertising interval; the crate ignores this
+            // preference there and advertises while the app is in front.
             Ok(Advertising::new()
                 .local_name(identity.adv_name())
                 .service(SERVICE_UUID)?
@@ -185,7 +200,7 @@ async fn run(
                 Err(e) => {
                     setup_problem = Some(format!(
                         "GATT server unavailable: {}",
-                        bluez_hint(&e.to_string())
+                        radio_hint(&e.to_string())
                     ));
                 }
             },
@@ -207,7 +222,7 @@ async fn run(
                             scan_only = true;
                             note = Some(format!(
                                 "advertising unavailable: {}",
-                                bluez_hint(&e.to_string())
+                                radio_hint(&e.to_string())
                             ));
                         }
                     }
@@ -747,8 +762,9 @@ fn describe_availability(reason: Availability) -> &'static str {
     }
 }
 
-/// Add a short, distro-friendly hint to common BlueZ error messages.
-fn bluez_hint(message: &str) -> String {
+/// Linux: add a short, distro-friendly hint to common BlueZ error messages.
+#[cfg(target_os = "linux")]
+fn radio_hint(message: &str) -> String {
     let lower = message.to_ascii_lowercase();
     if lower.contains("accessdenied")
         || lower.contains("notauthorized")
@@ -765,5 +781,28 @@ fn bluez_hint(message: &str) -> String {
             "{message} (advertising was rejected; on Fedora run `nullwave --check` and keep bluez updated)"
         );
     }
+    message.to_string()
+}
+
+/// macOS: point at the Bluetooth privacy switch when CoreBluetooth denies
+/// access. Apple has no advertising interval and no BlueZ-style setup errors.
+#[cfg(target_os = "macos")]
+fn radio_hint(message: &str) -> String {
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("unauthorized")
+        || lower.contains("not authorized")
+        || lower.contains("denied")
+        || lower.contains("permission")
+    {
+        return format!(
+            "{message} (allow Bluetooth for Nullwave in System Settings → Privacy & Security → Bluetooth)"
+        );
+    }
+    message.to_string()
+}
+
+/// Other systems have no platform-specific radio hints.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn radio_hint(message: &str) -> String {
     message.to_string()
 }
