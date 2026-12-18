@@ -1,9 +1,8 @@
-//! Image compression and terminal drawing.
+//! Image compression for the radio link.
 //!
 //! Images are resized to a small thumbnail and re-encoded as low quality JPEG.
 //! The result is a few kilobytes, so it moves over BLE in a second or two.
-//! The terminal shows it with half-block characters (two pixels per cell) in
-//! 24-bit colour, so it works in any modern terminal.
+//! The desktop window shows pictures as thumbnails; `rgba` gives its pixels.
 
 use std::fs;
 use std::path::Path;
@@ -11,8 +10,6 @@ use std::path::Path;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageFormat, ImageReader};
-use ratatui::style::{Color, Style};
-use ratatui::text::{Line, Span};
 
 /// First try: longest edge in pixels and JPEG quality.
 const ATTEMPTS: [(u32, u8); 5] = [(112, 45), (96, 40), (80, 35), (64, 32), (48, 30)];
@@ -20,9 +17,6 @@ const ATTEMPTS: [(u32, u8); 5] = [(112, 45), (96, 40), (80, 35), (64, 32), (48, 
 pub const MAX_OUTPUT_BYTES: usize = 10 * 1024;
 /// Do not decode very large source files.
 pub const MAX_INPUT_BYTES: u64 = 32 * 1024 * 1024;
-/// Largest inline image in the chat, in terminal cells.
-pub const MAX_ART_COLS: u16 = 56;
-pub const MAX_ART_ROWS: u16 = 20;
 
 #[derive(Debug, Clone)]
 pub struct PreparedImage {
@@ -58,7 +52,11 @@ pub fn prepare(path: &Path) -> Result<PreparedImage, String> {
     compress(&img, width, height)
 }
 
-fn compress(img: &DynamicImage, source_width: u32, source_height: u32) -> Result<PreparedImage, String> {
+fn compress(
+    img: &DynamicImage,
+    source_width: u32,
+    source_height: u32,
+) -> Result<PreparedImage, String> {
     let mut last_error = String::from("could not encode image");
     let mut best: Option<PreparedImage> = None;
     for (edge, quality) in ATTEMPTS {
@@ -108,53 +106,11 @@ pub fn decode(jpeg: &[u8]) -> Result<DynamicImage, String> {
         .map_err(|e| format!("cannot decode jpeg: {e}"))
 }
 
-/// Draw an image as coloured half-blocks. One cell shows two pixels: the top
-/// one as the text colour, the bottom one as the background colour.
-pub fn render_art(img: &DynamicImage, max_cols: u16, max_rows: u16) -> Vec<Line<'static>> {
-    let (width, height) = (img.width().max(1), img.height().max(1));
-    let max_cols = u32::from(max_cols.max(8));
-    let max_rows = u32::from(max_rows.max(4));
-
-    let scale = (f64::from(max_cols) / f64::from(width))
-        .min((f64::from(max_rows) * 2.0) / f64::from(height))
-        .min(1.0);
-    let new_width = ((f64::from(width) * scale).round() as u32).max(1);
-    let max_px_height = max_rows * 2;
-    let mut new_height = ((f64::from(height) * scale).round() as u32).max(2);
-    if new_height > max_px_height {
-        new_height = max_px_height;
-    }
-    if new_height % 2 == 1 {
-        if new_height < max_px_height {
-            new_height += 1;
-        } else {
-            new_height -= 1;
-        }
-    }
-    let new_height = new_height.max(2);
-
-    let resized = img
-        .resize_exact(new_width, new_height, FilterType::Triangle)
-        .to_rgb8();
-    let rows = new_height / 2;
-    let mut lines = Vec::with_capacity(rows as usize);
-    for row in 0..rows {
-        let mut spans: Vec<Span<'static>> = Vec::with_capacity(new_width as usize);
-        let top = row * 2;
-        let bottom = top + 1;
-        for x in 0..new_width {
-            let upper = resized.get_pixel(x, top).0;
-            let lower = resized.get_pixel(x, bottom).0;
-            spans.push(Span::styled(
-                "▀",
-                Style::default()
-                    .fg(Color::Rgb(upper[0], upper[1], upper[2]))
-                    .bg(Color::Rgb(lower[0], lower[1], lower[2])),
-            ));
-        }
-        lines.push(Line::from(spans));
-    }
-    lines
+/// Decode a JPEG and return RGBA8 pixels, ready for a GDK memory texture.
+pub fn rgba(jpeg: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+    let img = decode(jpeg)?;
+    let (width, height) = (img.width(), img.height());
+    Ok((width, height, img.to_rgba8().into_raw()))
 }
 
 #[cfg(test)]
@@ -186,7 +142,11 @@ mod tests {
         let prepared = prepare(&path).unwrap();
         let _ = fs::remove_file(&path);
 
-        assert!(prepared.jpeg.len() <= MAX_OUTPUT_BYTES, "jpeg is {} bytes", prepared.jpeg.len());
+        assert!(
+            prepared.jpeg.len() <= MAX_OUTPUT_BYTES,
+            "jpeg is {} bytes",
+            prepared.jpeg.len()
+        );
         assert!(prepared.jpeg.len() > 100);
         assert_eq!(&prepared.jpeg[..2], &[0xff, 0xd8]);
         assert!(prepared.width <= 112 && prepared.height <= 112);
@@ -194,7 +154,13 @@ mod tests {
         assert_eq!((prepared.width, prepared.height), (112, 75));
 
         let decoded = decode(&prepared.jpeg).unwrap();
-        assert_eq!((decoded.width(), decoded.height()), (prepared.width, prepared.height));
+        assert_eq!(
+            (decoded.width(), decoded.height()),
+            (prepared.width, prepared.height)
+        );
+        let (width, height, pixels) = rgba(&prepared.jpeg).unwrap();
+        assert_eq!((width, height), (prepared.width, prepared.height));
+        assert_eq!(pixels.len(), (width * height * 4) as usize);
     }
 
     #[test]
@@ -203,22 +169,6 @@ mod tests {
         let prepared = prepare(&path).unwrap();
         let _ = fs::remove_file(&path);
         assert_eq!((prepared.width, prepared.height), (24, 16));
-    }
-
-    #[test]
-    fn render_fits_the_budget_and_uses_half_blocks() {
-        let path = make_test_png(400, 300);
-        let prepared = prepare(&path).unwrap();
-        let _ = fs::remove_file(&path);
-        let img = decode(&prepared.jpeg).unwrap();
-        let lines = render_art(&img, MAX_ART_COLS, MAX_ART_ROWS);
-        assert!(lines.len() <= MAX_ART_ROWS as usize);
-        assert!(!lines.is_empty());
-        for line in &lines {
-            assert!(line.spans.len() <= MAX_ART_COLS as usize);
-            assert!(line.spans.iter().all(|s| s.content == "▀"));
-            assert!(line.spans.iter().all(|s| s.style.bg.is_some() && s.style.fg.is_some()));
-        }
     }
 
     /// Optional: run the user's own test images when that folder exists.
@@ -246,8 +196,8 @@ mod tests {
                 path.display(),
                 prepared.jpeg.len()
             );
-            let img = decode(&prepared.jpeg).unwrap();
-            assert!(!render_art(&img, MAX_ART_COLS, MAX_ART_ROWS).is_empty());
+            let (width, height, pixels) = rgba(&prepared.jpeg).unwrap();
+            assert!(width > 0 && height > 0 && !pixels.is_empty());
             checked += 1;
             if checked >= 8 {
                 break;
@@ -259,9 +209,11 @@ mod tests {
     #[test]
     fn rejects_missing_files_and_garbage() {
         assert!(prepare(Path::new("/definitely/not/here.png")).is_err());
-        let path = std::env::temp_dir().join(format!("nullwave-garbage-{}.png", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("nullwave-garbage-{}.png", std::process::id()));
         fs::write(&path, b"not an image").unwrap();
         assert!(prepare(&path).is_err());
         let _ = fs::remove_file(&path);
+        assert!(rgba(b"not a jpeg").is_err());
     }
 }

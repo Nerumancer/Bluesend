@@ -20,11 +20,11 @@ use webbluetooth::peripheral::{
 use webbluetooth::prelude::*;
 use webbluetooth::{Availability, Bluetooth};
 
-use crate::identity::{parse_adv_name, should_connect, Identity};
+use crate::identity::{Identity, parse_adv_name, should_connect};
 use crate::link::{LinkEvent, Outgoing};
 use crate::proto::{
-    fragment, hello_payload, Assembler, Kind, Message, MAX_MESSAGE_BYTES, MAX_PACKET, MIN_PACKET,
-    RX_UUID, SERVICE_UUID, TX_UUID,
+    Assembler, Kind, MAX_MESSAGE_BYTES, MAX_PACKET, MIN_PACKET, Message, RX_UUID, SERVICE_UUID,
+    TX_UUID, fragment, hello_payload,
 };
 
 const ADV_MIN: Duration = Duration::from_millis(100);
@@ -374,7 +374,9 @@ async fn server_session(
 
     let mut msg_id = 0u8;
     let hello = hello_payload(&identity.username, peer_limit as u16);
-    if let Err(e) = notify_message(tx_char, Kind::Hello, &mut msg_id, &hello, peer_limit, false).await {
+    if let Err(e) =
+        notify_message(tx_char, Kind::Hello, &mut msg_id, &hello, peer_limit, false).await
+    {
         return SessionEnd::Failed(format!("sending hello failed: {e}"));
     }
     send_event(events, LinkEvent::Connected { peer: peer_name });

@@ -4,7 +4,7 @@ use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::proto::{sanitize_username, ADV_PREFIX, ADV_ID_HEX};
+use crate::proto::{ADV_ID_HEX, ADV_PREFIX, sanitize_username};
 
 #[derive(Debug, Clone)]
 pub struct Identity {
@@ -107,6 +107,11 @@ mod tests {
     fn username_is_sanitized() {
         assert_eq!(sanitize_username("  alice\n"), "alice");
         assert_eq!(sanitize_username(""), "user");
-        assert_eq!(sanitize_username("a-very-long-device-login-name-1234567890").chars().count(), 24);
+        assert_eq!(
+            sanitize_username("a-very-long-device-login-name-1234567890")
+                .chars()
+                .count(),
+            24
+        );
     }
 }

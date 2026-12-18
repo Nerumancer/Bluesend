@@ -55,7 +55,10 @@ impl Kind {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
-    Hello { username: String, max_packet: u16 },
+    Hello {
+        username: String,
+        max_packet: u16,
+    },
     Text(String),
     Image(Vec<u8>),
     /// Keepalive. Carries no user data.
@@ -316,7 +319,12 @@ mod tests {
                     got = Some(message);
                 }
             }
-            assert_eq!(got, Some(Message::Text("hello from the other side — こんにちは".into())));
+            assert_eq!(
+                got,
+                Some(Message::Text(
+                    "hello from the other side — こんにちは".into()
+                ))
+            );
 
             let image = vec![0xff, 0xd8, 1, 2, 3, 4, 5, 6, 7, 8, 9];
             let mut got = None;

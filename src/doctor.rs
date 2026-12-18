@@ -10,6 +10,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::time::Duration;
 
+use gtk4 as gtk;
 use webbluetooth::{Availability, Bluetooth};
 
 const BLUETOOTH_DIR: &str = "/sys/class/bluetooth";
@@ -73,13 +74,20 @@ fn build_report() -> (String, i32) {
     let kernel =
         read_trim(Path::new("/proc/sys/kernel/osrelease")).unwrap_or_else(|| "unknown".into());
     let session = describe_session();
-    let (terminal, truecolor) = describe_terminal();
+    let (display, has_display) = describe_display();
+    let gtk_version = format!(
+        "{}.{}.{}",
+        gtk::major_version(),
+        gtk::minor_version(),
+        gtk::micro_version()
+    );
 
     say!(out, "System");
     say!(out, "  OS:           {os}");
     say!(out, "  Kernel:       {kernel}");
     say!(out, "  Desktop:      {session}");
-    say!(out, "  Terminal:     {terminal}");
+    say!(out, "  Display:      {display}");
+    say!(out, "  GTK:          {gtk_version} (needs 4.12 or newer)");
     say!(out);
 
     if !cfg!(target_os = "linux") {
@@ -137,7 +145,9 @@ fn build_report() -> (String, i32) {
         RadioState::Off => "Bluetooth is turned off",
         RadioState::NoAdapter => "no Bluetooth Low Energy adapter is available",
         RadioState::Refused => "BlueZ refused access or did not answer",
-        RadioState::NotReachable => "system D-Bus / BlueZ is not reachable (is bluetoothd running?)",
+        RadioState::NotReachable => {
+            "system D-Bus / BlueZ is not reachable (is bluetoothd running?)"
+        }
         RadioState::Resetting => "the adapter is resetting — try again in a moment",
         RadioState::Unknown => "BlueZ reported an unknown adapter state",
     };
@@ -168,20 +178,35 @@ fn build_report() -> (String, i32) {
         ),
     }
 
-    if !truecolor {
+    if !has_display {
         hints.push(
-            "This terminal does not advertise 24-bit colour. Images use true-colour half blocks; GNOME Console/Ptyxis, foot, kitty, alacritty, ghostty and wezterm all support it. If yours does too, set COLORTERM=truecolor."
+            "No desktop display was found (WAYLAND_DISPLAY and DISPLAY are not set). Run nullwave from a desktop session such as GNOME on Wayland or X11; a text console or SSH session cannot open the window."
                 .into(),
         );
     }
 
     say!(out);
     say!(out, "What Nullwave does not touch");
-    say!(out, "  - no system-wide install, no background service, no root needed");
-    say!(out, "  - no kernel modules, no driver options, no udev rules, no /etc edits");
-    say!(out, "  - no pairing or bonding requests, no firewall changes");
-    say!(out, "  It only talks to BlueZ on the system D-Bus as your normal user.");
-    say!(out, "  When it exits, BlueZ removes its advertisement and GATT service.");
+    say!(
+        out,
+        "  - no system-wide install, no background service, no root needed"
+    );
+    say!(
+        out,
+        "  - no kernel modules, no driver options, no udev rules, no /etc edits"
+    );
+    say!(
+        out,
+        "  - no pairing or bonding requests, no firewall changes"
+    );
+    say!(
+        out,
+        "  It only talks to BlueZ on the system D-Bus as your normal user."
+    );
+    say!(
+        out,
+        "  When it exits, BlueZ removes its advertisement and GATT service."
+    );
     say!(out);
 
     if hints.is_empty() {
@@ -314,9 +339,15 @@ fn scan_rfkill(dir: &Path) -> Vec<RfkillEntry> {
 }
 
 fn describe_session() -> String {
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").ok().filter(|v| !v.trim().is_empty());
-    let session_type = std::env::var("XDG_SESSION_TYPE").ok().filter(|v| !v.trim().is_empty());
-    let session_desktop = std::env::var("XDG_SESSION_DESKTOP").ok().filter(|v| !v.trim().is_empty());
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+        .ok()
+        .filter(|v| !v.trim().is_empty());
+    let session_type = std::env::var("XDG_SESSION_TYPE")
+        .ok()
+        .filter(|v| !v.trim().is_empty());
+    let session_desktop = std::env::var("XDG_SESSION_DESKTOP")
+        .ok()
+        .filter(|v| !v.trim().is_empty());
     let mut parts = Vec::new();
     if let Some(value) = &session_type {
         parts.push(value.clone());
@@ -333,41 +364,41 @@ fn describe_session() -> String {
     }
 }
 
-fn describe_terminal() -> (String, bool) {
-    let term = std::env::var("TERM").ok();
-    let colorterm = std::env::var("COLORTERM").ok();
-    let truecolor = terminal_has_truecolor(term.as_deref(), colorterm.as_deref());
-    let colour = if truecolor {
-        "24-bit colour: yes"
-    } else {
-        "24-bit colour: not advertised"
-    };
-    (
-        format!(
-            "TERM={}, COLORTERM={}, {colour}",
-            term.as_deref().unwrap_or("(unset)"),
-            colorterm.as_deref().unwrap_or("(unset)")
-        ),
-        truecolor,
+/// Describe the graphical display that Nullwave can open its window on.
+fn describe_display() -> (String, bool) {
+    let session_type = std::env::var("XDG_SESSION_TYPE").ok();
+    let wayland = std::env::var("WAYLAND_DISPLAY").ok();
+    let display = std::env::var("DISPLAY").ok();
+    describe_display_env(
+        session_type.as_deref(),
+        wayland.as_deref(),
+        display.as_deref(),
     )
 }
 
-fn terminal_has_truecolor(term: Option<&str>, colorterm: Option<&str>) -> bool {
-    if let Some(value) = colorterm {
-        let value = value.to_ascii_lowercase();
-        if value.contains("truecolor") || value.contains("24bit") || value == "yes" || value == "true" {
-            return true;
-        }
+fn describe_display_env(
+    session_type: Option<&str>,
+    wayland: Option<&str>,
+    display: Option<&str>,
+) -> (String, bool) {
+    fn non_empty(value: Option<&str>) -> Option<&str> {
+        value.map(str::trim).filter(|value| !value.is_empty())
     }
-    if let Some(value) = term {
-        let value = value.to_ascii_lowercase();
-        for name in ["kitty", "foot", "wezterm", "ghostty", "alacritty", "contour", "rio"] {
-            if value.contains(name) {
-                return true;
-            }
-        }
+    let wayland = non_empty(wayland);
+    let display = non_empty(display);
+    let session = non_empty(session_type).unwrap_or("unknown");
+    let mut parts = vec![format!("session {}", session.to_ascii_lowercase())];
+    if let Some(value) = wayland {
+        parts.push(format!("WAYLAND_DISPLAY={value}"));
     }
-    false
+    if let Some(value) = display {
+        parts.push(format!("DISPLAY={value}"));
+    }
+    let has_display = wayland.is_some() || display.is_some();
+    if !has_display {
+        parts.push("no display set".into());
+    }
+    (parts.join(", "), has_display)
 }
 
 #[cfg(test)]
@@ -376,7 +407,8 @@ mod tests {
 
     #[test]
     fn parses_os_release() {
-        let text = "NAME=Fedora\nPRETTY_NAME=\"Fedora Linux 45 (Workstation Edition)\"\nID=fedora\n";
+        let text =
+            "NAME=Fedora\nPRETTY_NAME=\"Fedora Linux 45 (Workstation Edition)\"\nID=fedora\n";
         assert_eq!(
             parse_os_release(text).as_deref(),
             Some("Fedora Linux 45 (Workstation Edition)")
@@ -386,12 +418,19 @@ mod tests {
     }
 
     #[test]
-    fn detects_truecolor_terminals() {
-        assert!(terminal_has_truecolor(Some("xterm-256color"), Some("truecolor")));
-        assert!(terminal_has_truecolor(Some("xterm-kitty"), None));
-        assert!(terminal_has_truecolor(Some("foot"), None));
-        assert!(!terminal_has_truecolor(Some("xterm-256color"), None));
-        assert!(!terminal_has_truecolor(None, None));
+    fn describes_graphical_displays() {
+        let (text, ok) = describe_display_env(Some("wayland"), Some("wayland-0"), None);
+        assert!(ok);
+        assert!(text.contains("session wayland"));
+        assert!(text.contains("WAYLAND_DISPLAY=wayland-0"));
+
+        let (text, ok) = describe_display_env(Some("x11"), None, Some(":0"));
+        assert!(ok);
+        assert!(text.contains("DISPLAY=:0"));
+
+        let (text, ok) = describe_display_env(None, Some("  "), None);
+        assert!(!ok);
+        assert!(text.contains("no display set"));
     }
 
     #[test]
