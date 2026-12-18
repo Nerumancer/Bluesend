@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>Nullwave</string>
+	<key>CFBundleIconFile</key>
+	<string>Nullwave</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.nerumancer.Nullwave</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Nullwave</string>
+	<key>CFBundleDisplayName</key>
+	<string>Nullwave</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.social-networking</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Nullwave uses Bluetooth to find another Nullwave device nearby and to send chat messages and small pictures to it directly. It does not pair with or change your other Bluetooth devices.</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>Nullwave is free software under the GNU GPL version 3 only (GPL-3.0-only).</string>
+</dict>
+</plist>

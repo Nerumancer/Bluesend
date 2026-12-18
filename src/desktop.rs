@@ -5,7 +5,7 @@
 //! `--uninstall-desktop` removes those files again. Nothing outside the user's
 //! data folder is touched. Other systems (macOS, Windows) have no freedesktop
 //! launcher; there the two commands print a short note and exit with status 1.
-//! A macOS `.app` bundle is still to do.
+//! On macOS, `macos-app.sh` builds the `.app` bundle instead.
 
 #[cfg(target_os = "linux")]
 use std::fs;
@@ -232,7 +232,7 @@ pub fn uninstall_cli() -> i32 {
 #[cfg(not(target_os = "linux"))]
 pub fn install_cli() -> i32 {
     eprintln!(
-        "nullwave: --install-desktop adds a Linux desktop entry and icons. This system is not Linux; on macOS, start Nullwave from an app bundle (see the macOS notes in README)."
+        "nullwave: --install-desktop adds a Linux desktop entry and icons. This system is not Linux; on macOS, run ./macos-app.sh in the source folder to build Nullwave.app (see README)."
     );
     1
 }
@@ -337,6 +337,23 @@ mod tests {
         // A second uninstall is harmless.
         assert!(uninstall_from(&data).unwrap().is_empty());
         let _ = fs::remove_dir_all(&data);
+    }
+
+    #[test]
+    fn macos_plist_template_matches_the_app() {
+        // macos-app.sh fills in @VERSION@; the rest must match the app id,
+        // the executable name and the icon name used by the script.
+        let plist = include_str!("../macos/Info.plist.in");
+        let id_entry = format!("<key>CFBundleIdentifier</key>\n\t<string>{APP_ID}</string>");
+        assert!(plist.contains(&id_entry));
+        assert!(plist.contains("<key>CFBundleExecutable</key>\n\t<string>Nullwave</string>"));
+        assert!(plist.contains("<key>CFBundleIconFile</key>\n\t<string>Nullwave</string>"));
+        assert!(plist.contains("<key>CFBundlePackageType</key>\n\t<string>APPL</string>"));
+        assert!(
+            plist.contains("<key>CFBundleShortVersionString</key>\n\t<string>@VERSION@</string>")
+        );
+        assert!(plist.contains("<key>CFBundleVersion</key>\n\t<string>@VERSION@</string>"));
+        assert!(plist.contains("<key>NSBluetoothAlwaysUsageDescription</key>\n\t<string>"));
     }
 
     #[test]

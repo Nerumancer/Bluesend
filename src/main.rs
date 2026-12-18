@@ -27,8 +27,8 @@ USAGE:
 
 Run it on both devices. No browser, no web view, no account, no server, no root.
 Primary target: Fedora Linux (GNOME, or Niri with DMS); needs GTK 4.12 or newer.
-macOS: the port has started (GTK 4 from Homebrew, Apple CoreBluetooth); there is no
-prebuilt macOS app yet, and the macOS build is not tested. See README.";
+macOS: the port has started (GTK 4 from Homebrew, Apple CoreBluetooth); on a Mac,
+./macos-app.sh builds Nullwave.app (not tested yet; no prebuilt macOS app). See README.";
 
 fn main() {
     let mut args = std::env::args().skip(1);

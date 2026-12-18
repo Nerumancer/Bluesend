@@ -10,9 +10,9 @@ the same thing, and either side can send at any time.
 
 **Primary target: Fedora Linux** (latest release; GNOME or Niri with DMS). It
 needs the GTK 4.12 or newer runtime, which Fedora Workstation already has.
-Wayland and X11 both work. A macOS port has started at the source level, but
-there is no macOS build or `.app` bundle yet. See
-[macOS port (in progress)](#macos-port-in-progress).
+Wayland and X11 both work. A macOS port has started: on a Mac,
+`./macos-app.sh` builds `dist/Nullwave.app` from source (not tested on a Mac
+yet). See [macOS port (in progress)](#macos-port-in-progress).
 
 ## What it is
 - **One small standalone Rust binary** (about 1.4 MB) with a native GTK 4
@@ -137,18 +137,18 @@ above instead of layering packages on the host.
 
 **Windows:** not supported or tested. Nullwave uses GTK 4 and BlueZ directly.
 
-**macOS (port in progress):** there is no macOS build, installer or `.app`
-bundle yet, and nothing in this repository has been built or tested on a Mac.
-The source now keeps BlueZ, `/proc` and desktop-entry code behind Linux-only
-checks so a macOS build can start. See
+**macOS (port in progress):** there is no prebuilt macOS app or installer yet,
+and nothing in this repository has been built or tested on a Mac. The source
+keeps BlueZ, `/proc` and desktop-entry code behind Linux-only checks, and
+`./macos-app.sh` builds `dist/Nullwave.app` on a Mac. See
 [macOS port (in progress)](#macos-port-in-progress) for the notes and the open
 Mac tasks.
 
 ### macOS port (in progress)
-There is **no macOS build yet**: no `.app`, no prebuilt binary for Apple
-Silicon (`aarch64-apple-darwin`) or Intel (`x86_64-apple-darwin`), and no
-installer. The source is only prepared for a macOS build; it has not been
-compiled or run on a Mac. `install.sh` stops on macOS.
+There is **no prebuilt macOS app yet**: no download for Apple Silicon
+(`aarch64-apple-darwin`) or Intel (`x86_64-apple-darwin`), and no installer.
+On a Mac, `./macos-app.sh` builds `dist/Nullwave.app` from source in one
+command. It has not been run on a Mac yet. `install.sh` stops on macOS.
 
 **What is prepared**
 - The BlueZ, `/proc` and `/sys` code in `--check`, the BlueZ error hints in
@@ -160,11 +160,19 @@ compiled or run on a Mac. `install.sh` stops on macOS.
   CoreBluetooth on macOS instead of BlueZ. The crate supports macOS on both
   Apple Silicon and Intel, for scanning and connecting, and for advertising
   with a GATT server.
+- The `.app` bundle pieces are in place: `macos-app.sh` builds the release
+  binary, wraps it in `dist/Nullwave.app` with `Contents/Info.plist` (from
+  `macos/Info.plist.in`: bundle id, version and
+  `NSBluetoothAlwaysUsageDescription`), makes `Nullwave.icns` from
+  `assets/icon-1024.png` with `sips` and `iconutil`, and signs the bundle ad
+  hoc for this Mac. `install.sh` and `--install-desktop` stay Linux-only.
 - What was checked on the Linux build machine: the macOS branches of `ble.rs`,
   `desktop.rs` and `doctor.rs` type-check for `aarch64-apple-darwin` and
   `x86_64-apple-darwin` (the radio files use the real `webbluetooth` Apple
-  backend; GTK is stubbed for `doctor.rs`), and all 37 Linux tests pass.
-  Nothing was linked, built with real GTK or run on macOS yet.
+  backend; GTK is stubbed for `doctor.rs`), and all 38 Linux tests pass.
+  `macos-app.sh` was run with stand-ins for the macOS tools, and its
+  `Info.plist` template was parsed as a plist. Nothing was linked, built with
+  real GTK or run on macOS yet.
 
 **Bluetooth notes (macOS)**
 - macOS has no BlueZ, `bluetoothd`, rfkill or system D-Bus. The first time
@@ -196,48 +204,62 @@ compiled or run on a Mac. `install.sh` stops on macOS.
 - A build needs Xcode Command Line Tools (`xcode-select --install`, for `cc`
   and the macOS SDK) and Rust 1.94 or newer. The iOS SDK is not needed for a
   Mac build; this port is for macOS only.
-- There is no `.app` bundle, `Info.plist` or `.icns` icon yet.
-  `assets/icon.svg` and `assets/icon-256.png` are the icon sources.
+- `macos-app.sh` sets `PKG_CONFIG_PATH` for you, wraps the binary in
+  `dist/Nullwave.app`, and adds `Info.plist` and `Nullwave.icns` (made from
+  `assets/icon-1024.png`; `assets/icon.svg` is the source). There is no
+  download or one-line installer for macOS yet.
 
-**Build attempt on a Mac (not tested yet)**
+**Build Nullwave.app on a Mac (one command, not tested yet)**
 ```sh
 xcode-select --install                  # if the command line tools are missing
 brew install gtk4 pkgconf
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust 1.94+
 git clone https://github.com/Nerumancer/Nullwave.git
 cd Nullwave
-export PKG_CONFIG_PATH="$(brew --prefix)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-cargo build --release --locked          # builds for this Mac's CPU (arm64 or x86_64)
-./target/release/nullwave --check       # basic check only on macOS
-./target/release/nullwave               # for now, start it from a terminal
+./macos-app.sh                          # builds dist/Nullwave.app
+open dist/Nullwave.app                  # or double-click it in Finder
 ```
 
+`./macos-app.sh` checks for Cargo, the Xcode Command Line Tools, Homebrew
+GTK 4 (4.12 or newer), `sips` and `iconutil`. It then builds with
+`cargo build --release --locked`, writes `dist/Nullwave.app` with
+`Contents/MacOS/Nullwave`, `Contents/Info.plist`, `Contents/PkgInfo` and
+`Contents/Resources/Nullwave.icns`, and adds an ad-hoc signature for this Mac.
+`./macos-app.sh --target aarch64-apple-darwin` or
+`--target x86_64-apple-darwin` builds for another Mac CPU; that needs the Rust
+target (`rustup target add ...`) and GTK 4 libraries for the same CPU.
+`./macos-app.sh --help` lists the details.
+
+The first start from Finder asks for Bluetooth permission; allow Nullwave in
+**System Settings → Privacy & Security → Bluetooth**. Keep the Homebrew
+`gtk4` package installed: the app loads GTK 4 and its libraries from Homebrew
+at run time.
+
 **What still needs a real Mac (not done here)**
-1. **Build both CPU types** with Rust 1.94+ and Homebrew GTK 4:
-   `aarch64-apple-darwin` (Apple Silicon) and `x86_64-apple-darwin` (Intel),
-   for example `rustup target add aarch64-apple-darwin x86_64-apple-darwin`
-   then `cargo build --release --locked --target aarch64-apple-darwin` and
-   `--target x86_64-apple-darwin`. The Linux machine used for the current code
-   cannot build or link a macOS binary.
+1. **Run `./macos-app.sh` on a Mac** with Xcode Command Line Tools, Rust 1.94+
+   and Homebrew GTK 4: first on Apple Silicon (`aarch64-apple-darwin`), then
+   Intel (`x86_64-apple-darwin`), and fix any compile, link or script error.
+   The Linux machine used for the current code cannot build, link or run a
+   macOS app. Check the result with
+   `plutil -lint dist/Nullwave.app/Contents/Info.plist` and
+   `codesign --verify dist/Nullwave.app`.
 2. **Run `cargo test` on macOS** and fix any compile or test failure. The
    Linux-only doctor and desktop-entry tests are skipped on macOS.
-3. **Make the `.app` bundle**: `Info.plist` with the bundle id and
-   `NSBluetoothAlwaysUsageDescription`, the icon as `.icns`, and a macOS
-   install and uninstall path (for example `~/Applications/Nullwave.app`).
-   Today `--install-desktop` only prints a Linux-only note.
-4. **Check the window by hand on a real Mac**: GTK on the Quartz backend, the
-   embedded PNG logo and CSS, the dark title bar, the Dock icon, the app menu,
-   the file picker, drag and drop, HiDPI screens, and the quit shortcut
-   (`Ctrl+Q` today; Mac users expect Command-Q).
-5. **Check Bluetooth on real Macs**: does the permission prompt appear and
-   does the radio start? Test Mac ↔ Linux and Mac ↔ Mac, on Apple Silicon and
-   Intel: text, images, reconnect, and the scan-only fallback. Also check
-   whether the Linux side can find the Mac (28-byte advertisement limit above).
-6. **Decide on distribution.** Running a self-built copy on your own Mac needs
-   no Apple Developer account. To give a build to other people, you need code
-   signing and notarization, which need the paid Apple Developer Program.
-7. **Update this README** with the tested commands, download size and a
-   one-line macOS install and uninstall once the first Mac build works.
+3. **Check the bundle on a real Mac**: the wave `.icns` icon in Finder and the
+   Dock, launch from Finder, the app menu and Dock name, the file picker, drag
+   and drop, HiDPI screens, and the quit shortcut (`Ctrl+Q` today; Mac users
+   expect Command-Q). Check that the Bluetooth permission prompt shows the
+   usage text from `Info.plist`.
+4. **Check Bluetooth on real Macs**: does the radio start after permission is
+   allowed? Test Mac ↔ Linux and Mac ↔ Mac, on Apple Silicon and Intel: text,
+   images, reconnect, and the scan-only fallback. Also check whether the Linux
+   side can find the Mac (28-byte advertisement limit above).
+5. **Decide on distribution.** The bundle from the script is signed ad hoc and
+   works on this Mac only. To give a build to other people, you need Developer
+   ID code signing and notarization with the paid Apple Developer Program. A
+   download or one-line installer is not set up.
+6. **Update this README** with the tested commands, app size and a download or
+   install option once the first Mac builds work.
 
 ### Check before you run
 On Linux, `nullwave --check` reads `/etc/os-release`, the kernel version, the
@@ -419,8 +441,8 @@ the sending device.
   (GTK 4.14) with scripted mouse and keyboard input. It has not been tried by
   hand on a physical GNOME desktop or on Niri + DMS yet. The prebuilt binary
   needs GTK 4.12 or newer at runtime.
-- **macOS is untested.** There is no macOS build, `.app` bundle or installer
-  yet; the port has started at the source level only. See
+- **macOS is untested.** There is no prebuilt macOS app or installer yet, and
+  the `.app` build script has not been run on a Mac. See
   [macOS port (in progress)](#macos-port-in-progress).
 - BLE is for small, chat-sized data. A few KB image is fine; large files are
   not. Link speed depends on the two adapters (typically tens of KB/s).
@@ -432,10 +454,12 @@ the sending device.
 ```
 LICENSE                           full GPL-3.0 license text
 install.sh                        installer: prebuilt binary (1.4 MB) or --from-source; desktop entry; PATH; check; --uninstall
+macos-app.sh                      macOS build script: builds dist/Nullwave.app (binary, Info.plist, wave icon)
+macos/Info.plist.in               macOS bundle Info.plist template: bundle id, version, Bluetooth usage text
 dist/nullwave-0.1.0-linux-x86_64  prebuilt x86_64 Linux binary (about 1.4 MB)
 assets/logo.svg                   wave logo mark (source)
 assets/icon.svg                   app icon: wave logo on a dark tile
-assets/icon-{48,64,128,256}.png   app icon sizes added to the icon theme
+assets/icon-{48,64,128,256,512,1024}.png  app icon sizes (Linux uses 48-256; macOS icon uses 1024)
 assets/logo-mark.png              small wave logo for the window top bar
 assets/style.css                  dark terminal-style window theme
 src/main.rs                       entry point and command-line flags
